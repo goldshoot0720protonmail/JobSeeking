@@ -29,18 +29,21 @@
 @media(max-width:730px){.filter-body{gap:12px}.select-wrap select{font-size:1rem}.sort select{font-size:.85rem}.filter-field{align-self:start}}
 @media(max-width:420px){.filter-body{grid-template-columns:minmax(0,1fr)}.result-head{flex-wrap:wrap}}
 
-#unitOverview{font-size:.85rem;margin-top:4px;text-decoration:underline;text-underline-offset:3px}
-#unitDialog{width:min(530px,calc(100% - 24px));max-height:88vh;overflow:auto}
-.unit-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.94rem}
-.unit-table th,.unit-table td{padding:7px 5px;border-bottom:1px solid var(--line);text-align:right}
-.unit-table th:first-child{text-align:left}
-.unit-table thead{background:#f4f7f1}.unit-table a{display:inline-block;min-width:2em;text-align:center}
-#unitDialog .hint{margin-bottom:0}
-
-.reports-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:-8px 0 20px}
-.reports-bar strong{color:var(--muted);font-size:.9rem;margin-right:4px}
-.reports-bar button{color:var(--green);background:#fff;border:1px solid #bccdbf;border-radius:5px;padding:5px 12px;font:600 .92rem/1.5 var(--sans)}
-.reports-bar button:hover{background:#ebf3e9;border-color:#5e8c6c}
+.unit-overview{margin:0 0 24px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
+.overview-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px 12px}
+.overview-head h2{font-size:1.3rem;margin:0}.year-caption{margin:3px 0 0;color:var(--muted);font-size:.9rem}
+.overview-years.tabs{padding:0;flex-shrink:0}
+.annual-jump{align-self:center;font-size:.9rem}
+#annualOverview{margin:24px 0 0;scroll-margin-top:14px}
+.unit-table{width:100%;border-collapse:collapse;font-size:.95rem;font-variant-numeric:tabular-nums}
+.unit-table th,.unit-table td{padding:3px 22px;border-bottom:1px solid var(--line);text-align:right}
+.unit-table th:first-child{text-align:left}.unit-table tbody th{font-weight:550}
+.unit-table thead{background:#f4f7f1;font-size:.89rem}.unit-table thead th{padding-top:7px;padding-bottom:7px}
+.unit-table a{display:inline-block;min-width:2.5em;padding:3px 0;text-align:right}.info-count a{font-weight:750}
+.overview-foot{display:flex;gap:8px 22px;align-items:baseline;flex-wrap:wrap;padding:10px 22px}
+.overview-foot p{margin:0}.overview-foot details{min-width:0;color:var(--muted);font-size:.85rem}
+.overview-foot summary{cursor:pointer}.overview-foot details[open]{flex-basis:100%}
+.results-context{margin:0;padding:0 22px 7px;color:var(--muted);font-size:.94rem}
+#resultsTitle{scroll-margin-top:16px}
 dialog{width:min(560px,calc(100% - 24px));max-height:90vh;overflow:auto}
-.overview-years{padding:4px 0 0}.year-caption{margin:12px 0;color:var(--muted);font-size:.9rem}
-@media(max-width:730px){.reports-bar{margin:0 0 14px}.reports-bar strong{width:100%}.reports-bar button{padding:5px 8px}}
+@media(max-width:730px){.overview-head{align-items:start;flex-wrap:wrap;padding:14px}.unit-table th,.unit-table td{padding-left:12px;padding-right:12px}.overview-foot{padding:10px 14px}.results-context{padding-left:14px}}

@@ -1,4 +1,4 @@
-import React, {useEffect,useRef} from "react";
+import React, {useEffect,useMemo,useRef} from "react";
 import {annualRecords,asOf,bureau,day,defaults,divisions,filterUrl,normalize,periods,quotaFor,starts,unknown,words} from "./model.js";
 
 export function Select({label,value,options,onChange,id}) {
@@ -20,27 +20,35 @@ export function Modal({title,close,children}) {
         <div className="dialog-head"><h2 id="dialog-title">{title}</h2><button onClick={close} aria-label="關閉視窗">×</button></div>{children}
     </dialog>;
 }
-export function Overview({years,setYears,close,apply}) {
-    const rows=annualRecords(years);
+export function Overview({years,setYears,onDrillDown}) {
+    const sectionId=setYears?"unitOverview":"annualOverview";
+    const {summary,assigned,total}=useMemo(()=>{
+        const records=annualRecords(years);
+        const summary=divisions.filter(unit=>unit.endsWith("科")).map(unit=>{
+            const jobs=records.filter(job=>job.units.includes(unit));
+            return {unit,all:jobs.length,info:jobs.filter(job=>job.qualKey.includes("資訊")).length};
+        }).sort((a,b)=>b.info-a.info || b.all-a.all);
+        return {summary,assigned:records.filter(job=>job.units.length).length,total:records.length};
+    },[years]);
     function link(unit,q,amount) {
         const f={...defaults,org:bureau,area:"",years,dept:unit,q};
-        return <a href={filterUrl(f).href} aria-label={unit+"，"+(q?"資格含資訊":"全部公告")+"，"+amount+" 筆"}
-            onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();apply(f);}}}>{amount}</a>;
+        return <a href={filterUrl(f,"#results").href} aria-label={unit+"，"+(q?"資格含資訊":"全部公告")+"，"+amount+" 筆"}
+            onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onDrillDown(f);}}}>{amount}</a>;
     }
-    return <Modal title={periods[years]+"各科徵才紀錄"} close={close}>
-        <div className="tabs overview-years" role="group" aria-label="統計期間">
-            {Object.keys(starts).map(n=><button key={n} aria-pressed={years===n} onClick={()=>setYears(n)}>{periods[n]}</button>)}
+    return <section className="unit-overview" id={sectionId} aria-labelledby={sectionId+"Title"}>
+        <header className="overview-head"><div><h2 id={sectionId+"Title"}>{periods[years]}各科徵才紀錄</h2>
+            <p className="year-caption">{bureau} · {day(starts[years])} 至 {day(asOf)}</p></div>
+            {setYears && <div className="tabs overview-years" role="group" aria-label="統計期間">
+                {["3","5"].map(n=><button key={n} aria-label={periods[n]+"各科徵才紀錄"} aria-pressed={years===n} onClick={()=>setYears(n)}>{periods[n]}</button>)}
+                <a className="annual-jump" href="#annualOverview">近一年</a>
+            </div>}</header>
+        <table className="unit-table" aria-labelledby={sectionId+"Title"}><thead><tr><th scope="col">科別</th><th scope="col">資格含「資訊」</th><th scope="col">全部公告</th></tr></thead>
+        <tbody>{summary.map(({unit,info,all})=><tr key={unit}><th scope="row">{unit}</th>
+            <td className="info-count">{link(unit,"資訊",info)}</td><td>{link(unit,"",all)}</td></tr>)}</tbody></table>
+        <div className="overview-foot"><p className="hint">點選筆數可查看職缺。</p>
+            <details><summary>統計範圍</summary><p className="hint">全局已核實 {total} 筆，其中 {total-assigned} 筆科別未載明。統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別，歷史來源僅涵蓋可查證的公告。</p></details>
         </div>
-        <p className="year-caption">{bureau} · {day(starts[years])} 至 {day(asOf)}</p>
-        <table className="unit-table"><thead><tr><th scope="col">科別</th><th scope="col">全部公告</th><th scope="col">資格含「資訊」</th></tr></thead>
-        <tbody>{divisions.filter(unit=>unit.endsWith("科")).map(unit=>{
-            const listed=rows.filter(job=>job.units.includes(unit));
-            return <tr key={unit}><th scope="row">{unit}</th><td>{link(unit,"",listed.length)}</td>
-                <td>{link(unit,"資訊",listed.filter(j=>j.qualKey.includes("資訊")).length)}</td></tr>;
-        })}</tbody></table>
-        <p className="hint">全局已核實 {rows.length} 筆，其中 {rows.filter(x=>!x.units.length).length} 筆科別未載明。點選筆數可查看逐筆公告。</p>
-        <p className="hint">統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別。歷史來源收錄有限，數字僅計入可查證的公告。</p>
-    </Modal>;
+    </section>;
 }
 export function Badge({job}) {
     const status=job.open?"報名中":job.end>=asOf?"未列當期":"已截止";
@@ -86,10 +94,10 @@ export function JobDetail({job,q}) {
     if(!job)return <section id="detail"><a className="back" href="#list">返回職缺列表</a><h1>找不到這筆職缺</h1></section>;
     const multi=job.units.length>1;
     const divisionsText=Object.entries(job.departments||{}).map(([u,n])=>multi && n!=null?u+"（正取 "+n+" 人）":u).join("、");
-    const facts=[[multi?"全公告正取名額":"正取名額",job.quota==null?"未載明":job.quota+" 人"],["候補名額",job.reserve?job.reserve+" 人":"未載明"],
+    const facts=[[multi?"全公告正取名額":"正取名額",job.quota==null?"未載明":job.quota+" 人"],["候補名額",job.reserve?job.reserve+(job.reserveLimit?" 人以內":" 人"):"未載明"],
         ["收件截止",day(job.end)],["科別",job.org===bureau?divisionsText||unknown:""],["有效期間起日",job.start?day(job.start):"自公告日起"],
-        ["工作地點",job.area],["人員區分",job.kind],["職系",job.series==="無"?"":job.series],["職務列等",job.grade]];
-    const sections=[[job.summary?"條件資格摘要":"條件資格",job.qual || "詳見原始公告。"],[job.summary?"工作項目摘要":"工作項目",job.duties],["工作地址",job.addr],["報名與聯絡方式",job.contact],["聯絡信箱",job.email]];
+        ["工作地點",job.area],["人員區分",job.kind],["職系",job.series],["職務列等",job.grade],["性別",job.gender]];
+    const sections=[["條件資格",job.qual || "詳見原始公告。"],["工作項目",job.duties],["工作地址",job.addr],["錄取及聘用條件",job.terms],["報名與聯絡方式",job.contact],["聯絡信箱",job.email]];
     return <section id="detail"><a className="back" href="#list">返回職缺列表</a><article className="detail-card"><header className="detail-top">
         <div className="org-line"><Badge job={job}/>{job.org}</div><h1>{job.title}</h1>{job.label && <p>{job.label}</p>}</header>
         <div className="detail-body"><dl className="facts">{facts.filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

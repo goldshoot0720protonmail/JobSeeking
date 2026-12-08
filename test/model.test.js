@@ -2,6 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {annualRecords,asOf,bureau,defaults,findResults,records,starts} from "../src/model.js";
 
+test("食品管理暨檢驗科專案管理員保留三條資格途徑與備取上限",()=>{
+    const job=records.find(j=>j.id==="food1013");
+    assert.equal(job.quota,2);
+    assert.equal(job.reserve,"4");
+    assert.equal(job.reserveLimit,true);
+    assert.match(job.qual,/（一）.*食品衛生檢驗/);
+    assert.match(job.qual,/（二）.*資訊.*護理/);
+    assert.match(job.qual,/（三）.*專科.*工作經驗/);
+    assert.match(job.qual,/夜間及假日/);
+    assert.match(job.contact,/115年11月27日/);
+    assert.match(job.addr,/縣府路11號/);
+});
+
 test("首頁三個預設值和仍在報名的六筆公告",()=>{
     assert.deepEqual([defaults.org,defaults.area,defaults.q],[bureau,"桃園市","資訊"]);
     const {visible}=findResults({...defaults,status:"open"});

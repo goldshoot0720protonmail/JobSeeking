@@ -10,7 +10,11 @@ const sortOptions=[["deadline","收件截止：近到遠"],["quota","正取名�
 const areaOptions=[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])];
 const yearOptions=Object.entries(periods);
 function initialOverview() {
-    return new URLSearchParams(location.search).get("view")==="units" ? readFilters().years : "";
+    const params=new URLSearchParams(location.search);
+    const selected=history.state?.reportYears;
+    if(selected==="3" || selected==="5")return selected;
+    const requested=params.get("view")==="units" || location.hash==="#results";
+    return requested && readFilters().years==="3" ? "3" : "5";
 }
 function App(){
     const [f,setFilters]=useState(readFilters);
@@ -43,9 +47,18 @@ function App(){
         }
         previousJob.current=id;
     },[id,job]);
+    useEffect(()=>{
+        if(hash==="#results"){
+            heading.current?.focus({preventScroll:true});
+            heading.current?.scrollIntoView({block:"start"});
+        }
+        if(hash==="#annualOverview" || (!hash && new URLSearchParams(location.search).get("view")==="units" && readFilters().years==="1")){
+            document.getElementById("annualOverview")?.scrollIntoView({block:"start"});
+        }
+    },[hash]);
     function apply(next,route="#list"){
         setFilters(next);setHash(route);
-        try {history.replaceState(null,"",filterUrl(next,route));} catch { /* Standalone files can restrict changes to the query string. */ }
+        try {history.replaceState({reportYears:overview},"",filterUrl(next,route));} catch { /* Standalone files can restrict changes to the query string. */ }
     }
     function change(values){
         const next={...f,p:1,...values};
@@ -53,8 +66,18 @@ function App(){
         apply(next);
     }
     function clear(){apply({...defaults,area:"",org:"",q:"",sort:f.sort});}
-    function closeOverview(){
-        setOverview("");apply(f,hash || "#list");
+    function selectPeriod(years){
+        setOverview(years);
+        history.replaceState({...history.state,reportYears:years},"");
+    }
+    function openDepartment(next){
+        const route="#results";
+        try {history.pushState({reportYears:overview},"",filterUrl(next,route));} catch { /* Filters still work in an offline copy. */ }
+        setFilters(next);setHash(route);
+        if(hash===route){
+            heading.current?.focus({preventScroll:true});
+            heading.current?.scrollIntoView({block:"start"});
+        }
     }
     function paginate(n){
         change({p:n});
@@ -70,9 +93,8 @@ function App(){
         </div></header>
         <main id="content" className="shell">{id?<JobDetail job={job} q={f.q}/>:<>
             <section className="intro"><div><h1>公部門職缺查詢</h1><p>依工作地點、徵才機關、科別與資格條件查找職缺。</p></div>
-            <div className="period"><span>查詢期間</span><strong>{day(starts[f.years])} — {day(asOf)}</strong></div></section>
-            {showUnits && <nav className="reports-bar" aria-label="衛生局各科徵才紀錄"><strong>各科徵才紀錄</strong>
-                {yearOptions.map(([n,v])=><button key={n} type="button" onClick={()=>setOverview(n)} aria-haspopup="dialog">{v}各科徵才紀錄</button>)}</nav>}
+            <div className="period"><span>資料截至</span><strong>{day(asOf)}</strong></div></section>
+            {showUnits && <Overview years={overview} setYears={selectPeriod} onDrillDown={openDepartment}/>}
             <div className="layout"><aside className="filters" aria-label="篩選條件">
                 <div className="filter-head"><h2>篩選條件</h2><span className="sliders" aria-hidden="true"><i/><i/><i/></span></div>
                 <div className="filter-body"><TextFilter id="org" label="徵才機關" list="agencies" value={f.org} onChange={org=>change({org})} placeholder="輸入機關名稱"/>
@@ -85,17 +107,19 @@ function App(){
                     <label className="check"><input type="checkbox" checked={f.scope==="work"} onChange={e=>change({scope:e.target.checked?"work":""})}/>也搜尋職稱與工作項目</label>
                     <div className="filter-bottom"><button className="clear" onClick={clear}>清除全部篩選</button></div>
                 </div></aside>
-                <section className="results" aria-labelledby="resultsTitle"><div className="result-head"><h2 id="resultsTitle" ref={heading}>職缺列表 <span aria-live="polite">{visible.length} 筆</span></h2>
+                <section className="results" id="results" aria-labelledby="resultsTitle"><div className="result-head"><h2 id="resultsTitle" tabIndex={-1} ref={heading}>職缺列表 <span aria-live="polite">{visible.length} 筆</span></h2>
                     <div className="sort select-wrap"><select aria-label="職缺排序" value={f.sort} onChange={e=>change({sort:e.target.value})}>{sortOptions.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></div></div>
+                    {showUnits && f.dept && <p className="results-context">{periods[f.years]} · {f.dept}{f.q && " · "+(f.scope==="work"?"關鍵字":"資格含")+"「"+f.q+"」"}</p>}
                     <div className="tabs" role="group" aria-label="公告狀態">{Object.entries(statLabels).map(([s,t])=><button key={s} aria-pressed={s===f.status} onClick={()=>change({status:s})}>{t} <span>{scoped.filter(job=>statusMatch(job,s)).length}</span></button>)}</div>
                     <div className="table-header"><span>職缺與資格</span>{sortOptions.map(([v])=><button key={v} aria-pressed={f.sort===v} onClick={()=>change({sort:v})}>{v==="deadline"?"收件截止":f.dept && f.dept!==unknown?"本科正取":"正取名額"}</button>)}</div>
                     <ul id="rows" aria-label="職缺結果" onClick={()=>{scrollPosition.current=window.scrollY;}}>{visible.slice(start,start+pageSize).map(job=><JobRow key={job.id} job={job} filters={f}/>)}</ul>
                     {visible.length>0 ? <nav className="pager" aria-label="職缺列表分頁"><span>顯示 {start+1}–{Math.min(start+pageSize,visible.length)} 筆，共 {visible.length} 筆</span>
                         <div><button disabled={page<=1} onClick={()=>paginate(page-1)}>上一頁</button><span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>paginate(page+1)}>下一頁</button></div></nav>
                         :<div className="empty"><h3>沒有符合條件的職缺</h3><button className="clear" onClick={clear}>清除篩選並顯示全部職缺</button></div>}
-                </section></div></>}</main>
+                </section></div>
+            {showUnits && <Overview years="1" onDrillDown={openDepartment}/>}
+        </>}</main>
         <footer className="shell footer"><span>職缺索引</span><p>報名時間及資格請以徵才機關簡章為準。</p></footer>
-        {overview && <Overview years={overview} setYears={setOverview} close={closeOverview} apply={next=>{setOverview("");apply(next);}}/>}
         {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 2026 年 12 月 8 日。全臺職缺採近一年起刊的當期公告，桃園市政府衛生局另收錄近五年可核對的歷史資料。科別依簡章明載的招募單位分類。</p>
             <p>收件截止依距資料日的天數排序。同日截止時，優先顯示正取名額較多的職缺。選定科別後，跨科聯招顯示該科正取數。</p>
             <div className="source-links"><a href="https://dgpajobs.talllkai.com/job/" target="_blank" rel="noreferrer">事求人開放資料版</a><a href="https://data.gov.tw/dataset/7229" target="_blank" rel="noreferrer">人事行政總處開放資料</a><a href="https://dph.tycg.gov.tw/News.aspx?n=4221" target="_blank" rel="noreferrer">桃園市政府衛生局徵才公告</a></div></Modal>}
