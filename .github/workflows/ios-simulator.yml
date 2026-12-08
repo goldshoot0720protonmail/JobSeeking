@@ -21,11 +21,10 @@ jobs:
         run: |
           device="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for d in json.load(sys.stdin)["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-2"] if d["name"].startswith("iPhone")))')"
           echo "device=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device"
       - name: Build and package the simulator app
         shell: bash
         run: |
-          dotnet build native/JobSeeking.iOS -c Release -r iossimulator-arm64
+          dotnet build native/JobSeeking.iOS -c Debug -r iossimulator-arm64 -p:MtouchDebug=false
           app="$(find native/JobSeeking.iOS/bin -name '*.app' -type d | head -1)"
           echo "app=$app" >> "$GITHUB_ENV"
           test -f "$app/Assets.car"
@@ -36,6 +35,7 @@ jobs:
           path: JobSeeking-iOS-Simulator.zip
       - name: Verify the installed app and capture its screen
         run: |
+          xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$app"
           launch="$(xcrun simctl launch --stdout="$RUNNER_TEMP/app.stdout" --stderr="$RUNNER_TEMP/app.stderr" "$device" tw.jobseeking.vacancies)"

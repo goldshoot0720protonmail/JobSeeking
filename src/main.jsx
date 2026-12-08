@@ -1,7 +1,8 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {agencies,areas,asOf,byId,defaults,divisions,day,filterUrl,findResults,isBureau,overviewHash,periodOptions,periods,readFilters,statusMatch,unknown} from "./model.js";
-import {JobDetail,JobRow,Modal,Overview,Select,TextFilter} from "./components.jsx";
+import {BureauNotices,JobDetail,JobRow,Modal,Overview,Select,TextFilter} from "./components.jsx";
+import {records} from "./model.js";
 import "./style.css";
 
 const pageSize=25;
@@ -32,13 +33,15 @@ function App(){
     },[]);
     useEffect(()=>{
         document.title=(id?job?.title || "職缺詳情":"公部門職缺查詢")+"｜職缺索引";
-        if(id)window.scrollTo(0,0);
+        if(id && new URLSearchParams(location.search).get("section")==="selection" && document.getElementById("selection"))
+            document.getElementById("selection").scrollIntoView({block:"start"});
+        else if(id||hash==="#official-notices")window.scrollTo(0,0);
         else if(previousJob.current) {
             window.scrollTo(0,scrollPosition.current);
             document.querySelector('#rows a[href="#job='+CSS.escape(previousJob.current)+'"]')?.focus({preventScroll:true});
         }
         previousJob.current=id;
-    },[id,job]);
+    },[id,job,hash]);
     useEffect(()=>{
         if(hash==="#results"){
             heading.current?.focus({preventScroll:true});
@@ -87,9 +90,9 @@ function App(){
     return <>
         <a className="skip" href="#content">跳至主要內容</a>
         <header className="mast"><div className="shell mast-inner"><a className="brand" href="#list"><span className="logo" aria-hidden="true"><i/><i/><i/></span>職缺索引</a>
-            <div className="mast-tools"><span className="edition">資料截至 <time>{day(asOf)}</time></span><button className="source-button" onClick={()=>setSources(true)}>資料來源</button></div>
+            <div className="mast-tools"><span className="edition">資料截至 <time>{day(asOf)}</time></span><a href="#official-notices">衛生局徵才訊息</a><button className="source-button" onClick={()=>setSources(true)}>資料來源</button></div>
         </div></header>
-        <main id="content" className="shell">{id?<JobDetail job={job} q={f.q}/>:<>
+        <main id="content" className="shell">{hash==="#official-notices"?<BureauNotices jobs={records}/>:id?<JobDetail job={job} q={f.q}/>:<>
             <section className="intro"><div><h1>公部門職缺查詢</h1><p>依工作地點、徵才機關、科別與資格條件查找職缺。{showUnits && <a href={overviewHash[overview]}>跳至各科徵才紀錄</a>}</p></div>
             <div className="period"><span>資料截至</span><strong>{day(asOf)}</strong></div></section>
             <div className="layout"><aside className="filters" aria-label="篩選條件">

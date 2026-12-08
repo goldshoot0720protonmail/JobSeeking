@@ -61,6 +61,7 @@ internal sealed class JobView : UserControl
         var actions = new WrapPanel();
         actions.Children.Add(Button("清除全部篩選",Reset));
         actions.Children.Add(Button("各科徵才紀錄",()=>overview.BringIntoView()));
+        AddLink(actions,"衛生局徵才訊息","https://dph.tycg.gov.tw/News.aspx?n=4221&sms=10123&page=1&PageSize=20");
         form.Children.Add(actions);
         form.Children.Add(results);
         form.Children.Add(overview);
@@ -171,11 +172,41 @@ internal sealed class JobView : UserControl
         }
         foreach(var (title,key) in new[]{("查看原始公告","url"),("科別佐證來源","unitSource"),("人事行政總處公告","official")})
         {
-            if(!Uri.TryCreate(job.Text(key),UriKind.Absolute,out var uri)||uri.Scheme!="https")continue;
-            var link=new Button {Content=title};
-            link.Click+=async (_,_)=>{if(TopLevel.GetTopLevel(this) is {} top && !await top.Launcher.LaunchUriAsync(uri))body.Children.Add(Label(uri.AbsoluteUri));};
-            body.Children.Add(link);
+            AddLink(body,title,job.Text(key));
         }
+        if(job.Agency==Catalog.Bureau) AddSelection(body,job);
         scroll.Content=body;scroll.Offset=default;
+    }
+    private void AddLink(Panel target,string title,string url)
+    {
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https")return;
+        var link=new Button {Content=title};
+        link.Click+=async (_,_)=>{if(TopLevel.GetTopLevel(this) is {} top && !await top.Launcher.LaunchUriAsync(uri))target.Children.Add(Label(uri.AbsoluteUri));};
+        target.Children.Add(link);
+    }
+    private void AddSelection(Panel target, Posting job)
+    {
+        target.Children.Add(Heading("徵才、面試與錄取"));
+        target.Children.Add(Label("徵才期間　"+(job.Text("start") is { Length: >0 } start?start:"起日未載明")+" 至 "+(job.Text("end") is { Length: >0 } end?end:"截止日未載明")));
+        target.Children.Add(Label("面試時間　"+(job.Selection("interviewAt") is { Length: >0 } time?time:"尚未核對到面試時間")));
+        target.Children.Add(Label("錄取公告日期　"+(job.Selection("resultDate") is { Length: >0 } date?date:"尚未核對到錄取公告")));
+        AddLink(target,"衛生局全部徵才訊息","https://dph.tycg.gov.tw/News.aspx?n=4221&sms=10123&page=1&PageSize=20");
+        AddLink(target,"本職缺官方徵才公告",job.Selection("recruitUrl"));
+        var pdf=job.Selection("recruitPdf");
+        if(pdf.Length==0 && job.Text("url").StartsWith("https://ws.tycg.gov.tw/"))pdf=job.Text("url");
+        AddLink(target,"徵才簡章 PDF",pdf);
+        foreach(var (title,key) in new[]{("面試名單","interview"),("錄取名單","result")})
+        {
+            target.Children.Add(Heading(title));
+            var names=job.Selection(key+"Names");
+            if(names.Length>0)target.Children.Add(Label(names));
+            var listPdf=job.Selection(key+"Pdf");
+            var url=job.Selection(key+"Url");
+            AddLink(target,title+" PDF",listPdf);
+            var unavailable=job.Selection(key+"Unavailable");
+            if(unavailable.Length>0)target.Children.Add(Label(unavailable));
+            else AddLink(target,"查看官方"+title,url);
+            if(listPdf.Length==0 && url.Length==0)target.Children.Add(Label("尚未核對到本次招考的"+title+"。"));
+        }
     }
 }

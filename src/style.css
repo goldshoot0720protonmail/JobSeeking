@@ -44,5 +44,17 @@
 .overview-foot summary{cursor:pointer}.overview-foot details[open]{flex-basis:100%}
 .results-context{margin:0;padding:0 22px 7px;color:var(--muted);font-size:.94rem}
 #resultsTitle{scroll-margin-top:16px}
+.selection{margin-top:2rem;padding-top:1.25rem;border-top:1px solid var(--line)}
+.selection .facts{margin:0 0 1rem}.selection-links,.directory-filters{display:flex;flex-wrap:wrap;gap:.6rem 1.25rem;align-items:center}
+.roster{border-top:1px solid var(--line);margin-top:1rem;padding-top:.8rem}.roster h3{margin:0 0 .35rem}.roster p{margin:0 0 .5rem}
+.official-directory{padding:1.4rem 0 2rem}.directory-filters input,.directory-filters select{width:auto;max-width:100%}
+.official-list{list-style:none;margin:1rem 0;padding:0;background:white}.official-list li{padding:1rem;border-bottom:1px solid var(--line)}
+.official-list li>*{display:block;margin:.25rem 0}.official-list small{color:var(--muted)}
+.roster-print-title{display:none}
+@media print{
+  body.printing-roster .mast,body.printing-roster footer,body.printing-roster .skip,body.printing-roster .back,body.printing-roster .detail-top,
+  body.printing-roster .detail-body>:not(#selection),body.printing-roster #selection>:not(.print-roster){display:none}
+  .print-roster .roster-print-title{display:block}.print-roster button{display:none}.print-roster a::after{content:" (" attr(href) ")";overflow-wrap:anywhere}
+}
 dialog{width:min(560px,calc(100% - 24px));max-height:90vh;overflow:auto}
 @media(max-width:730px){.overview-head{align-items:start;flex-wrap:wrap;padding:14px}.unit-table th,.unit-table td{padding-left:12px;padding-right:12px}.overview-foot{padding:10px 14px}.results-context{padding-left:14px}}

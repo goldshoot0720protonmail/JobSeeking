@@ -7,6 +7,7 @@ namespace JobSeeking;
 internal sealed class Posting(JsonElement row)
 {
     public string Text(string key) => row.TryGetProperty(key, out var value) ? value.ToString() : "";
+    public string Selection(string key) => row.TryGetProperty("selection", out var stage) && stage.TryGetProperty(key, out var value) ? value.ToString() : "";
     public string Id { get; } = row.GetProperty("id").GetString()!;
     public string Agency => Text("org");
     public string Date => Text("start") is { Length: > 0 } start ? start : Text("end");

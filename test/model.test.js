@@ -35,7 +35,7 @@ test("八個期間的全局、各科與未載科別的筆數符合職缺列表",
     assert.equal(new Set(records.map(j=>j.id)).size,records.length);
     const units=divisions.filter(n=>n.endsWith("科"));
     assert.equal(units.length,8);
-    for(const [years,total,info] of [["1m",22,6],["3m",54,13],["6m",125,36],["1",225,53],["3",302,65],["5",344,68],["10",465,75],["all",491,76]]){
+    for(const [years,total,info] of [["1m",23,6],["3m",55,13],["6m",126,36],["1",226,53],["3",303,65],["5",345,68],["10",466,75],["all",492,76]]){
         const data=annualRecords(years);
         assert.equal(data.length,total);
         assert.equal(data.filter(j=>j.qualKey.includes("資訊")).length,info);
@@ -54,4 +54,17 @@ test("各期間依公告日期計算，十年與全部涵蓋不同的 2016 年�
     assert.ok(annualRecords("3m").some(j=>j.id==="185927" && j.date===starts["3m"]));
     assert.ok(annualRecords("all").some(j=>j.id==="84417" && j.qualKey.includes("資訊")));
     assert.ok(!annualRecords("10").some(j=>j.id==="84417"));
+});
+
+test("官方面試及錄取名單綁定實際科別、職缺與梯次",()=>{
+    const lookup=id=>records.find(j=>j.id===id);
+    const plan=lookup("dph2012982");
+    assert.deepEqual([plan.start,plan.end,plan.quota,plan.reserve],["2026-12-01","2026-12-07",1,"2"]);
+    assert.ok(plan.selection.recruitPdf.startsWith("https://ws.tycg.gov.tw/Download.ashx?"));
+    assert.ok(plan.selection.interviewUrl.endsWith("s=2026665"));
+    assert.equal(plan.selection.resultUrl,undefined);
+    assert.equal(lookup("185927").selection.resultDate,"2026/10/22");
+    assert.notEqual(lookup("food1008").selection.resultUrl,lookup("185927").selection.resultUrl);
+    assert.notEqual(lookup("193927").selection.interviewNames,lookup("193929").selection.interviewNames);
+    assert.equal(lookup("191755").selection,undefined);
 });
