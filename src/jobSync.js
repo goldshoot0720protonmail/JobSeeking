@@ -53,7 +53,9 @@ export function parseFeed(xml){
             email:fields.VITAE_EMAIL||"",url:fields.VIEW_URL,current:true});
     }
     if(!rows.length) throw Error("來源職缺清單為空");
-    return {date,rows};
+    const publishedAt=root.getAttribute("syncedAt");
+    if(publishedAt && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(publishedAt)) throw Error("無效的同步時間");
+    return {date,rows,publishedAt};
 }
 export function mergeFeed(previous,feed,completedAt){
     if(feed.date<previous.report.asOf) throw Error("來源資料日期早於現有資料");

@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/feeds/official-jobs.xml",
-      "destination": "https://web3.dgpa.gov.tw/WANT03FRONT/AP/WANTF00003.aspx?GETJOB=Y"
+      "destination": "https://raw.githubusercontent.com/goldshoot0720protonmail/JobSeeking/job-feed/jobs.xml"
     }
   ]
 }

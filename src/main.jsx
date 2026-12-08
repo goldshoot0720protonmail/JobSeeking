@@ -146,7 +146,9 @@ if(isWeb){
             const response=await fetch("/feeds/official-jobs.xml",{cache:"no-store",signal:AbortSignal.timeout(45000)});
             if(!response.ok) throw Error("來源無法讀取");
             const feed=parseFeed(await response.text());
-            const snapshot=mergeFeed(current,feed,new Date().toISOString());
+            const syncedAt=feed.publishedAt || new Date().toISOString();
+            if(feed.date===current.report.asOf && syncedAt<(current.report.lastSyncedAt||"")){show();return;}
+            const snapshot=mergeFeed(current,feed,syncedAt);
             applySnapshot(snapshot);
             await saveSnapshot(snapshot).catch(()=>{});
         }catch{show("同步未完成，顯示已保存的職缺。");}
