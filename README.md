@@ -34,7 +34,9 @@ npm run dev
 
 ## Windows、Android 與 iOS
 
-Windows 的備援工作 `JobSeeking-OfficialFeed-Backup` 可設定為每 6 小時以目前登入的使用者執行 `python scripts/backup_feed.py`。它使用既有的 Git 認證，雲端近期已成功發布時會略過，否則驗證官方 XML 後發布到同一個 `job-feed` 分支。電腦開機、使用者登入並連網時即可執行。工作結果可在 Windows 工作排程器查閱。
+Windows 固定備援於臺灣時間 03:15、09:15、15:15、21:15 執行。關機錯過排程時，開機補跑以當天第一次開機時間加 30 分鐘為準；若之後才登入，會在登入時檢查並補跑。同日再次開機不會重複補跑。Windows 與雲端共用最近一次成功發布的時間，未滿 6 小時的排程會跳過，跳過或失敗都不會延後下次可執行時間。
+
+以目前的 Windows 帳號執行 `scripts/configure_backup_tasks.ps1` 可安裝排程。可在 Windows 工作排程器查看固定工作 `JobSeeking-OfficialFeed-Backup` 和開機補跑工作 `JobSeeking-OfficialFeed-StartupBackup`。兩者使用登入帳號的 Git 認證。電腦開機、已登入且連網時即可下載及發布。
 
 三個版本使用 Avalonia 與 .NET 10，共用網頁的公告資料及統計期間。資料內建於 App，可離線查詢。首次開啟與「清除全部篩選」都會回到桃園市政府衛生局、桃園市、資訊、近一個月與第一頁。可直接輸入其他資格關鍵字，再點各科筆數查看職缺。原始公告及科別佐證連結會開啟系統瀏覽器。
 

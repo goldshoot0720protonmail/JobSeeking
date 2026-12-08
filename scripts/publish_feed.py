@@ -1,11 +1,22 @@
 """Save a validated copy of the public DGPA feed for web clients."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 
 SOURCE = "https://web3.dgpa.gov.tw/WANT03FRONT/AP/WANTF00003.aspx?GETJOB=Y"
+COOLDOWN = timedelta(hours=6)
+
+
+def last_publication(path):
+    if path.is_file():
+        return datetime.fromisoformat(ET.parse(path).getroot().attrib["syncedAt"])
+    return None
+
+
+def recently_published(last, now):
+    return last is not None and now - last < COOLDOWN
 
 def publish(path):
     data = subprocess.check_output(["curl", "--fail", "--silent", "--show-error",
@@ -32,4 +43,9 @@ def publish(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    publish(parser.parse_args().destination)
+    parser.add_argument("--skip-if-recent", action="store_true")
+    args = parser.parse_args()
+    if args.skip_if_recent and recently_published(last_publication(args.destination), datetime.now(timezone.utc)):
+        print("Skipped: the feed was published within six hours.")
+    else:
+        publish(args.destination)
