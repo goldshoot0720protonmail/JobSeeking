@@ -15,7 +15,7 @@ jobs:
         run: |
           dotnet new globaljson --sdk-version 10.0.101 --roll-forward disable
           dotnet workload install ios --version 10.0.101
-          sudo xcode-select -s /Applications/Xcode_26.1.app/Contents/Developer
+          sudo xcode-select -s "$(realpath /Applications/Xcode_26.1.app)/Contents/Developer"
           xcodebuild -version
       - name: Build and launch on an iPhone simulator
         shell: bash
@@ -29,9 +29,10 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$app"
-          xcrun simctl launch "$device" tw.jobseeking.vacancies
+          launch="$(xcrun simctl launch "$device" tw.jobseeking.vacancies)"
+          echo "$launch"
           sleep 5
-          xcrun simctl spawn "$device" launchctl list | grep 'UIKitApplication:tw.jobseeking.vacancies' | grep -E '^[0-9]+'
+          ps -p "${launch##* }" -o command= | grep JobSeeking
           test -f "$app/Assets.car"
           ditto -c -k --keepParent "$app" JobSeeking-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
