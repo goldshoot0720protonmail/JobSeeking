@@ -1,5 +1,6 @@
 import React, {useEffect,useMemo,useRef,useState} from "react";
 import notices from "./bureau-notices.json";
+import {jobRosters,noticeRosters,LocalRosterLink} from "./localRosters.jsx";
 import {annualRecords,asOf,bureau,day,defaults,divisions,filterUrl,normalize,periodOptions,periods,quotaFor,starts,unknown,words} from "./model.js";
 
 export function Select({label,value,options,onChange,id}) {
@@ -101,7 +102,9 @@ export function BureauNotices({jobs}) {
     const linked=useMemo(()=>{
         const map=new Map();
         for(const j of jobs) {
-            for(const url of new Set([j.selection?.recruitUrl,j.selection?.interviewUrl,j.selection?.resultUrl].filter(Boolean))){
+            const localUrls=j.org===bureau?["interview","result"].flatMap(stage=>jobRosters(j,stage))
+                .map(item=>"https://dph.tycg.gov.tw/News_Content.aspx?n=4221&s="+item.notice):[];
+            for(const url of new Set([j.selection?.recruitUrl,j.selection?.interviewUrl,j.selection?.resultUrl,...localUrls].filter(Boolean))){
                 if(!map.has(url))map.set(url,[]);
                 map.get(url).push(j);
             }
@@ -118,7 +121,8 @@ export function BureauNotices({jobs}) {
         <ul className="official-list">{filtered.slice((page-1)*25,page*25).map(n=><li key={n.id}>
             <small>{day(n.date)} · {n.phase} · 發布單位 {n.publisher}</small>
             {n.unavailable?<><strong>{n.title}</strong><p>{n.unavailable}</p></>:<a href={n.url} target="_blank" rel="noreferrer">{n.title}</a>}
-            {n.files?.map(f=><a key={f.url} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
+            {noticeRosters(n.id).map(item=><LocalRosterLink key={item.file} item={item}/>)}
+            {n.files?.filter(f=>!noticeRosters(n.id).some(item=>item.sourceUrl===f.url)).map(f=><a key={f.url} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
             {linked.get(n.url)?.map(j=><a key={j.id} href={"#job="+j.id}>職缺詳情 · {j.title}{j.label&&" · "+j.label}</a>)}
         </li>)}</ul>
         {pages>1&&<nav className="pager" aria-label="官方公告分頁"><button disabled={page===1} onClick={()=>setPage(page-1)}>上一頁</button><span>{page} / {pages}</span><button disabled={page===pages} onClick={()=>setPage(page+1)}>下一頁</button></nav>}
@@ -126,6 +130,9 @@ export function BureauNotices({jobs}) {
 }
 function BureauTimeline({job}) {
     const stage=job.selection || {};
+    const rosters={interview:jobRosters(job,"interview"),result:jobRosters(job,"result")};
+    const interviewAt=stage.interviewAt || rosters.interview.find(item=>item.interviewAt)?.interviewAt;
+    const resultDate=stage.resultDate || [...new Set(rosters.result.map(item=>item.published).filter(Boolean))].sort().map(day).join("、");
     const link=(url,title)=><a href={url} target="_blank" rel="noreferrer">{title}</a>;
     function printRoster(element){
         element.classList.add("print-roster");
@@ -138,24 +145,27 @@ function BureauTimeline({job}) {
         <h2 id="selectionHeading">徵才、面試與錄取</h2>
         <dl className="facts">
             <div><dt>徵才期間</dt><dd>{job.start?day(job.start):"起日未載明"} 至 {job.end?day(job.end):"截止日未載明"}</dd></div>
-            <div><dt>面試時間</dt><dd>{stage.interviewAt || "尚未核對到面試時間"}</dd></div>
-            <div><dt>錄取公告日期</dt><dd>{stage.resultDate || "尚未核對到錄取公告"}</dd></div>
+            <div><dt>面試時間</dt><dd>{interviewAt || "尚未核對到面試時間"}</dd></div>
+            <div><dt>錄取公告日期</dt><dd>{resultDate || "尚未核對到錄取公告"}</dd></div>
         </dl>
         <div className="selection-links">{link(bureauNotices,"衛生局全部徵才訊息")}
             {stage.recruitUrl && link(stage.recruitUrl,"本職缺官方徵才公告")}
             {(stage.recruitPdf || job.url.startsWith("https://ws.tycg.gov.tw/") && job.url) && link(stage.recruitPdf || job.url,"徵才簡章 PDF")}
         </div>
-        {[["面試名單","interview"],["錄取名單","result"]].map(([title,key])=><section key={key} className="roster">
+        {[["面試名單","interview"],["錄取名單","result"]].map(([title,key])=>{
+            const local=rosters[key];
+            return <section key={key} className="roster">
             <h3>{title}</h3>
-            {stage[key+"Unavailable"] && <p>{stage[key+"Unavailable"]}</p>}
+            {!local.length && stage[key+"Unavailable"] && <p>{stage[key+"Unavailable"]}</p>}
             {stage[key+"Names"] && <><p className="roster-print-title">{job.org} · {job.units.join("、")} · {job.title} · 收件截止 {day(job.end)}</p><p>{stage[key+"Names"]}</p></>}
-            <div className="selection-links">{stage[key+"Pdf"] && link(stage[key+"Pdf"],title+" PDF")}
+            <div className="selection-links">{local.map(item=><LocalRosterLink key={item.file} item={item}/>)}
+                {stage[key+"Pdf"] && !local.some(item=>item.sourceUrl===stage[key+"Pdf"]) && link(stage[key+"Pdf"],title+" PDF（官方網站）")}
                 {stage[key+"Url"] && !stage[key+"Unavailable"] && link(stage[key+"Url"],"查看官方"+title)}
                 {stage[key+"Unavailable"] && <a href="#official-notices">查看本機衛生局公告索引</a>}
                 {stage[key+"Names"] && <button className="source-button" onClick={e=>printRoster(e.currentTarget.closest(".roster"))}>列印名單／另存 PDF</button>}
-                {!stage[key+"Pdf"] && !stage[key+"Url"] && <span>尚未核對到本次招考的{title}。</span>}
+                {!local.length && !stage[key+"Pdf"] && !stage[key+"Url"] && <span>尚未核對到本次招考的{title}。</span>}
             </div>
-        </section>)}
+        </section>})}
     </section>;
 }
 export function JobDetail({job,q}) {

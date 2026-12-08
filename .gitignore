@@ -6,3 +6,6 @@ native/**/bin/
 native/**/obj/
 *.user
 .vs/
+名單/*.pdf
+名單/*.json
+/公部門職缺查詢.html

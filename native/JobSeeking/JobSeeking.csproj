@@ -5,6 +5,8 @@
   <ItemGroup>
     <EmbeddedResource Include="../../src/jobs.json" LogicalName="jobs.json" />
     <EmbeddedResource Include="../../src/report.json" LogicalName="report.json" />
+    <EmbeddedResource Include="../../名單/*.json" LogicalName="rosters.meta.%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="../../名單/*.pdf" LogicalName="rosters.pdf.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="Assets/JobSeeking.ico" LogicalName="JobSeeking.ico" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

@@ -188,8 +188,14 @@ internal sealed class JobView : UserControl
     {
         target.Children.Add(Heading("徵才、面試與錄取"));
         target.Children.Add(Label("徵才期間　"+(job.Text("start") is { Length: >0 } start?start:"起日未載明")+" 至 "+(job.Text("end") is { Length: >0 } end?end:"截止日未載明")));
-        target.Children.Add(Label("面試時間　"+(job.Selection("interviewAt") is { Length: >0 } time?time:"尚未核對到面試時間")));
-        target.Children.Add(Label("錄取公告日期　"+(job.Selection("resultDate") is { Length: >0 } date?date:"尚未核對到錄取公告")));
+        var interviews=LocalRoster.For(job,"interview");
+        var results=LocalRoster.For(job,"result");
+        string interviewTime=job.Selection("interviewAt");
+        if(interviewTime.Length==0) interviewTime=string.Join("、",interviews.Select(r=>r.Value("interviewAt")).Where(t=>t.Length>0).Distinct());
+        string resultDate=job.Selection("resultDate");
+        if(resultDate.Length==0) resultDate=string.Join("、",results.Select(r=>r.Value("published")).Distinct().Order());
+        target.Children.Add(Label("面試時間　"+(interviewTime.Length>0?interviewTime:"尚未核對到面試時間")));
+        target.Children.Add(Label("錄取公告日期　"+(resultDate.Length>0?resultDate:"尚未核對到錄取公告")));
         AddLink(target,"衛生局全部徵才訊息","https://dph.tycg.gov.tw/News.aspx?n=4221&sms=10123&page=1&PageSize=20");
         AddLink(target,"本職缺官方徵才公告",job.Selection("recruitUrl"));
         var pdf=job.Selection("recruitPdf");
@@ -202,11 +208,23 @@ internal sealed class JobView : UserControl
             if(names.Length>0)target.Children.Add(Label(names));
             var listPdf=job.Selection(key+"Pdf");
             var url=job.Selection(key+"Url");
-            AddLink(target,title+" PDF",listPdf);
+            var local=key=="interview"?interviews:results;
+            foreach(var item in local)
+            {
+                var kind=item.Value("kind")=="official"?"官方原檔":"官網網頁另存";
+                var button=new Button { Content=$"開啟本地{title} PDF（{kind}）" };
+                button.Click+=async (_,_)=>{
+                    if(TopLevel.GetTopLevel(this) is not {} top) return;
+                    try { await item.OpenAsync(top); }
+                    catch(Exception ex) { target.Children.Add(Label("無法開啟本地名單："+ex.Message)); }
+                };
+                target.Children.Add(button);
+            }
+            if(!local.Any(r=>r.Value("sourceUrl")==listPdf)) AddLink(target,title+" PDF（官方網站）",listPdf);
             var unavailable=job.Selection(key+"Unavailable");
-            if(unavailable.Length>0)target.Children.Add(Label(unavailable));
-            else AddLink(target,"查看官方"+title,url);
-            if(listPdf.Length==0 && url.Length==0)target.Children.Add(Label("尚未核對到本次招考的"+title+"。"));
+            if(unavailable.Length==0) AddLink(target,"查看官方"+title,url);
+            else if(local.Length==0) target.Children.Add(Label(unavailable));
+            if(local.Length==0 && listPdf.Length==0 && url.Length==0)target.Children.Add(Label("尚未核對到本次招考的"+title+"。"));
         }
     }
 }
