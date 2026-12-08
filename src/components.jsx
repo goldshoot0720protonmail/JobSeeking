@@ -20,34 +20,36 @@ export function Modal({title,close,children}) {
         <div className="dialog-head"><h2 id="dialog-title">{title}</h2><button onClick={close} aria-label="關閉視窗">×</button></div>{children}
     </dialog>;
 }
-export function Overview({years,setYears,onDrillDown,periodAnchor}) {
+export function Overview({years,query,setYears,onDrillDown,periodAnchor}) {
     const {summary,unassigned,unknownInfo,total,totalInfo}=useMemo(()=>{
         const records=annualRecords(years);
+        const terms=words(query);
+        const qualifies=job=>terms.every(term=>job.qualKey.includes(term));
         const summary=divisions.filter(unit=>unit.endsWith("科")).map(unit=>{
             const jobs=records.filter(job=>job.units.includes(unit));
-            return {unit,all:jobs.length,info:jobs.filter(job=>job.qualKey.includes("資訊")).length};
+            return {unit,all:jobs.length,info:jobs.filter(qualifies).length};
         }).sort((a,b)=>b.info-a.info || b.all-a.all);
         const missing=records.filter(job=>!job.units.length);
-        return {summary,unassigned:missing.length,unknownInfo:missing.filter(job=>job.qualKey.includes("資訊")).length,
-            total:records.length,totalInfo:records.filter(job=>job.qualKey.includes("資訊")).length};
-    },[years]);
+        return {summary,unassigned:missing.length,unknownInfo:missing.filter(qualifies).length,
+            total:records.length,totalInfo:records.filter(qualifies).length};
+    },[years,query]);
     function link(unit,q,amount) {
         const f={...defaults,org:bureau,area:"",years,dept:unit,q};
-        return <a href={filterUrl(f,"#results").href} aria-label={(unit||"全局")+"，"+(q?"資格含資訊":"全部公告")+"，"+amount+" 筆"}
+        return <a href={filterUrl(f,"#results").href} aria-label={(unit||"全局")+"，"+(q?"資格含"+q:"全部公告")+"，"+amount+" 筆"}
             onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onDrillDown(f);}}}>{amount}</a>;
     }
     return <section className="unit-overview" id="unitOverview" aria-labelledby="unitOverviewTitle">
         <header className="overview-head" id={periodAnchor}><div><h2 id="unitOverviewTitle">{periods[years]}各科徵才紀錄</h2>
             <p className="year-caption">{bureau} · {day(starts[years])} 至 {day(asOf)}</p>
-            <p className="year-caption">全局 {link("","",total)} 筆公告，其中資格含「資訊」{link("","資訊",totalInfo)} 筆。</p></div>
+            <p className="year-caption">全局 {link("","",total)} 筆公告，其中資格含「{query}」{link("",query,totalInfo)} 筆。</p></div>
             <div className="tabs overview-years" role="group" aria-label="統計期間">
                 {periodOptions.map(([n,label])=><button key={n} aria-label={label+"各科徵才紀錄"} aria-pressed={years===n} onClick={()=>setYears(n)}>{label}</button>)}
             </div></header>
-        <table className="unit-table" aria-labelledby="unitOverviewTitle"><thead><tr><th scope="col">科別</th><th scope="col">資格含「資訊」</th><th scope="col">全部公告</th></tr></thead>
+        <table className="unit-table" aria-labelledby="unitOverviewTitle"><thead><tr><th scope="col">科別</th><th scope="col">資格含「{query}」</th><th scope="col">全部公告</th></tr></thead>
         <tbody>{summary.map(({unit,info,all})=><tr key={unit}><th scope="row">{unit}</th>
-            <td className="info-count">{link(unit,"資訊",info)}</td><td>{link(unit,"",all)}</td></tr>)}</tbody></table>
+            <td className="info-count">{link(unit,query,info)}</td><td>{link(unit,"",all)}</td></tr>)}</tbody></table>
         <div className="overview-foot"><p className="hint">點選筆數可查看職缺。</p>
-            <p className="hint">科別未載明共 {link(unknown,"",unassigned)} 筆，資格含「資訊」{link(unknown,"資訊",unknownInfo)} 筆。</p>
+            <p className="hint">科別未載明共 {link(unknown,"",unassigned)} 筆，資格含「{query}」{link(unknown,query,unknownInfo)} 筆。</p>
             <details><summary>統計範圍</summary><p className="hint">統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別，歷史來源僅涵蓋可查證的公告。<a href="https://dgpajobs.talllkai.com/historyjobs" target="_blank" rel="noreferrer">查詢原站歷史職缺（2016 年起）</a></p></details>
         </div>
     </section>;
@@ -104,6 +106,7 @@ export function JobDetail({job,q}) {
         <div className="org-line"><Badge job={job}/>{job.org}</div><h1>{job.title}</h1>{job.label && <p>{job.label}</p>}</header>
         <div className="detail-body"><dl className="facts">{facts.filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {job.note && <p className="note">{job.note}{job.noteUrl && <a href={job.noteUrl} target="_blank" rel="noreferrer">面試公告</a>}</p>}
+        {job.unitReview && <section className="detail-section"><h2>科別核對依據</h2><p>{job.unitReview}</p>{job.unitSource && <a href={job.unitSource} target="_blank" rel="noreferrer">查看衛生局佐證資料</a>}</section>}
         {sections.filter(([,v])=>v).map(([k,v])=><section className="detail-section" key={k}><h2>{k}</h2><p><Highlight text={v} terms={k.startsWith("條件資格")?words(q):[]}/></p></section>)}
         <div className="detail-actions"><a className="primary" href={job.url} target="_blank" rel="noreferrer">查看原始公告</a>
         {job.official && job.official!==job.url && <a className="secondary" href={job.official} target="_blank" rel="noreferrer">人事行政總處公告</a>}</div></div></article></section>;

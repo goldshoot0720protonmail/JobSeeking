@@ -16,11 +16,20 @@ test("食品管理暨檢驗科專案管理員保留三條資格途徑與備取�
 });
 
 test("首頁三個預設值和仍在報名的六筆公告",()=>{
-    assert.deepEqual([defaults.org,defaults.area,defaults.q],[bureau,"桃園市","資訊"]);
+    assert.deepEqual([defaults.org,defaults.area,defaults.q,defaults.years,defaults.p],[bureau,"桃園市","資訊","1m",1]);
     const {visible}=findResults({...defaults,status:"open"});
     assert.deepEqual(visible.map(j=>[j.id,j.quota]),[["197945",2],["200153",5],["200159",2],["200141",1],["200148",1],["200165",1]]);
     assert.ok(visible.every(x=>x.end>=asOf && x.qualKey.includes("資訊") && x.url.startsWith("https://")));
     assert.equal(visible.filter(x=>x.units.includes("健康促進科")).length,5);
+});
+test("逐筆核對後僅按可辨識的單位職掌歸科",()=>{
+    const reviewed=records.filter(j=>j.unitReview);
+    assert.equal(reviewed.length,13);
+    assert.deepEqual(reviewed.filter(j=>j.units.length).map(j=>j.id).sort(),["10850","17158","56290","751"]);
+    assert.ok(reviewed.filter(j=>j.units.length).every(j=>j.units.includes("綜合企劃科") && j.unitSource.startsWith("https://ws.tycg.gov.tw/")));
+    for(const [dept,count] of [["綜合企劃科",7],[unknown,9]]){
+        assert.equal(findResults({...defaults,years:"all",dept,area:""}).visible.length,count);
+    }
 });
 test("八個期間的全局、各科與未載科別的筆數符合職缺列表",()=>{
     assert.equal(new Set(records.map(j=>j.id)).size,records.length);

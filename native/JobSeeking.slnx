@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="JobSeeking.Android/JobSeeking.Android.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="JobSeeking.Desktop/JobSeeking.Desktop.csproj" />
+  <Project Path="JobSeeking.iOS/JobSeeking.iOS.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="JobSeeking/JobSeeking.csproj" />
+</Solution>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../src/jobs.json" LogicalName="jobs.json" />
+    <EmbeddedResource Include="../../src/report.json" LogicalName="report.json" />
+    <EmbeddedResource Include="Assets/JobSeeking.ico" LogicalName="JobSeeking.ico" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+</Project>

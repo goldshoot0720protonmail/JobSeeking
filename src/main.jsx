@@ -64,7 +64,7 @@ function App(){
         if(!isBureau(next.org)){next.dept="";next.years="1";}
         apply(next);
     }
-    function clear(){apply({...defaults,area:"",org:"",q:"",sort:f.sort});}
+    function clear(){apply({...defaults});}
     function selectPeriod(years){
         apply({...f,years,p:1},overviewHash[years]);
     }
@@ -98,7 +98,8 @@ function App(){
                     <datalist id="agencies">{agencies.map(a=><option value={a} key={a}/>)}</datalist>
                     {showUnits && <Select id="dept" label="科別" value={f.dept} options={unitOptions} onChange={dept=>change({dept})}/>}
                     <Select id="area" label="工作地點" value={f.area} options={areaOptions} onChange={area=>change({area})}/>
-                    <div><TextFilter id="keyword" label="條件資格" value={f.q} onChange={q=>change({q})} placeholder="如：資訊、護理"/>
+                    <div><TextFilter id="keyword" label="條件資格" list="qualificationOptions" value={f.q} onChange={q=>change({q})} placeholder="資訊或自行輸入"/>
+                    <datalist id="qualificationOptions"><option value="資訊"/></datalist>
                     <div className="hint">多個關鍵字用空格分隔，須全部符合。</div></div>
                     {showUnits && <Select id="years" label="查詢期間" value={f.years} options={periodOptions} onChange={years=>change({years})}/>}
                     <label className="check"><input type="checkbox" checked={f.scope==="work"} onChange={e=>change({scope:e.target.checked?"work":""})}/>也搜尋職稱與工作項目</label>
@@ -112,9 +113,9 @@ function App(){
                     <ul id="rows" aria-label="職缺結果" onClick={()=>{scrollPosition.current=window.scrollY;}}>{visible.slice(start,start+pageSize).map(job=><JobRow key={job.id} job={job} filters={f}/>)}</ul>
                     {visible.length>0 ? <nav className="pager" aria-label="職缺列表分頁"><span>顯示 {start+1}–{Math.min(start+pageSize,visible.length)} 筆，共 {visible.length} 筆</span>
                         <div><button disabled={page<=1} onClick={()=>paginate(page-1)}>上一頁</button><span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>paginate(page+1)}>下一頁</button></div></nav>
-                        :<div className="empty"><h3>沒有符合條件的職缺</h3><button className="clear" onClick={clear}>清除篩選並顯示全部職缺</button></div>}
+                        :<div className="empty"><h3>沒有符合條件的職缺</h3><button className="clear" onClick={clear}>還原預設篩選</button></div>}
                 </section></div>
-            {showUnits && <Overview years={overview} setYears={selectPeriod} onDrillDown={openDepartment} periodAnchor={overview==="5"?undefined:overviewHash[overview].slice(1)}/>}
+            {showUnits && <Overview years={overview} query={f.q.trim()||defaults.q} setYears={selectPeriod} onDrillDown={openDepartment} periodAnchor={overview==="5"?undefined:overviewHash[overview].slice(1)}/>}
         </>}</main>
         <footer className="shell footer"><span>職缺索引</span><p>報名時間及資格請以徵才機關簡章為準。</p></footer>
         {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 2026 年 12 月 8 日。全臺職缺採近一年起刊的當期公告。桃園市政府衛生局的歷史資料從 2016 年起收錄，涵蓋可核對的公告。科別依簡章明載的招募單位分類。</p>
