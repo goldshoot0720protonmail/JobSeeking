@@ -7,10 +7,7 @@ import xml.etree.ElementTree as ET
 
 SOURCE = "https://web3.dgpa.gov.tw/WANT03FRONT/AP/WANTF00003.aspx?GETJOB=Y"
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("destination", type=Path)
-    path = parser.parse_args().destination
+def publish(path):
     data = subprocess.check_output(["curl", "--fail", "--silent", "--show-error",
                                     "--max-time", "45", "--retry", "1", SOURCE])
     root = ET.fromstring(data)
@@ -30,3 +27,9 @@ if __name__ == "__main__":
     ET.ElementTree(root).write(temp, encoding="utf-8", xml_declaration=True)
     temp.replace(path)
     print(f"{day}: {len(rows)} jobs, synced at {root.get('syncedAt')}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    publish(parser.parse_args().destination)
