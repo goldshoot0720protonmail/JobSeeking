@@ -1,5 +1,5 @@
 import React, {useEffect,useMemo,useRef} from "react";
-import {annualRecords,asOf,bureau,day,defaults,divisions,filterUrl,normalize,periods,quotaFor,starts,unknown,words} from "./model.js";
+import {annualRecords,asOf,bureau,day,defaults,divisions,filterUrl,normalize,periodOptions,periods,quotaFor,starts,unknown,words} from "./model.js";
 
 export function Select({label,value,options,onChange,id}) {
     return <div className="filter-field"><label htmlFor={id}>{label}</label><div className="select-wrap">
@@ -21,30 +21,34 @@ export function Modal({title,close,children}) {
     </dialog>;
 }
 export function Overview({years,setYears,onDrillDown,periodAnchor}) {
-    const {summary,assigned,total}=useMemo(()=>{
+    const {summary,unassigned,unknownInfo,total,totalInfo}=useMemo(()=>{
         const records=annualRecords(years);
         const summary=divisions.filter(unit=>unit.endsWith("科")).map(unit=>{
             const jobs=records.filter(job=>job.units.includes(unit));
             return {unit,all:jobs.length,info:jobs.filter(job=>job.qualKey.includes("資訊")).length};
         }).sort((a,b)=>b.info-a.info || b.all-a.all);
-        return {summary,assigned:records.filter(job=>job.units.length).length,total:records.length};
+        const missing=records.filter(job=>!job.units.length);
+        return {summary,unassigned:missing.length,unknownInfo:missing.filter(job=>job.qualKey.includes("資訊")).length,
+            total:records.length,totalInfo:records.filter(job=>job.qualKey.includes("資訊")).length};
     },[years]);
     function link(unit,q,amount) {
         const f={...defaults,org:bureau,area:"",years,dept:unit,q};
-        return <a href={filterUrl(f,"#results").href} aria-label={unit+"，"+(q?"資格含資訊":"全部公告")+"，"+amount+" 筆"}
+        return <a href={filterUrl(f,"#results").href} aria-label={(unit||"全局")+"，"+(q?"資格含資訊":"全部公告")+"，"+amount+" 筆"}
             onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onDrillDown(f);}}}>{amount}</a>;
     }
     return <section className="unit-overview" id="unitOverview" aria-labelledby="unitOverviewTitle">
         <header className="overview-head" id={periodAnchor}><div><h2 id="unitOverviewTitle">{periods[years]}各科徵才紀錄</h2>
-            <p className="year-caption">{bureau} · {day(starts[years])} 至 {day(asOf)}</p></div>
+            <p className="year-caption">{bureau} · {day(starts[years])} 至 {day(asOf)}</p>
+            <p className="year-caption">全局 {link("","",total)} 筆公告，其中資格含「資訊」{link("","資訊",totalInfo)} 筆。</p></div>
             <div className="tabs overview-years" role="group" aria-label="統計期間">
-                {Object.entries(periods).map(([n,label])=><button key={n} aria-label={label+"各科徵才紀錄"} aria-pressed={years===n} onClick={()=>setYears(n)}>{label}</button>)}
+                {periodOptions.map(([n,label])=><button key={n} aria-label={label+"各科徵才紀錄"} aria-pressed={years===n} onClick={()=>setYears(n)}>{label}</button>)}
             </div></header>
         <table className="unit-table" aria-labelledby="unitOverviewTitle"><thead><tr><th scope="col">科別</th><th scope="col">資格含「資訊」</th><th scope="col">全部公告</th></tr></thead>
         <tbody>{summary.map(({unit,info,all})=><tr key={unit}><th scope="row">{unit}</th>
             <td className="info-count">{link(unit,"資訊",info)}</td><td>{link(unit,"",all)}</td></tr>)}</tbody></table>
         <div className="overview-foot"><p className="hint">點選筆數可查看職缺。</p>
-            <details><summary>統計範圍</summary><p className="hint">全局已核實 {total} 筆，其中 {total-assigned} 筆科別未載明。統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別，歷史來源僅涵蓋可查證的公告。<a href="https://dgpajobs.talllkai.com/historyjobs" target="_blank" rel="noreferrer">查詢原站歷史職缺（2016 年起）</a></p></details>
+            <p className="hint">科別未載明共 {link(unknown,"",unassigned)} 筆，資格含「資訊」{link(unknown,"資訊",unknownInfo)} 筆。</p>
+            <details><summary>統計範圍</summary><p className="hint">統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別，歷史來源僅涵蓋可查證的公告。<a href="https://dgpajobs.talllkai.com/historyjobs" target="_blank" rel="noreferrer">查詢原站歷史職缺（2016 年起）</a></p></details>
         </div>
     </section>;
 }

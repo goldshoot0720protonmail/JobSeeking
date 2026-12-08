@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {annualRecords,asOf,bureau,defaults,findResults,records,starts} from "../src/model.js";
+import {annualRecords,asOf,bureau,defaults,divisions,findResults,records,starts,unknown} from "../src/model.js";
 
 test("食品管理暨檢驗科專案管理員保留三條資格途徑與備取上限",()=>{
     const job=records.find(j=>j.id==="food1013");
@@ -22,17 +22,27 @@ test("首頁三個預設值和仍在報名的六筆公告",()=>{
     assert.ok(visible.every(x=>x.end>=asOf && x.qualKey.includes("資訊") && x.url.startsWith("https://")));
     assert.equal(visible.filter(x=>x.units.includes("健康促進科")).length,5);
 });
-test("各科近一年、三年、五年統計和點入的職缺相符",()=>{
+test("八個期間的全局、各科與未載科別的筆數符合職缺列表",()=>{
     assert.equal(new Set(records.map(j=>j.id)).size,records.length);
-    for(const [years,total] of [["1",225],["3",302],["5",344]]){
+    const units=divisions.filter(n=>n.endsWith("科"));
+    assert.equal(units.length,8);
+    for(const [years,total,info] of [["1m",22,6],["3m",54,13],["6m",125,36],["1",225,53],["3",302,65],["5",344,68],["10",465,75],["all",491,76]]){
         const data=annualRecords(years);
         assert.equal(data.length,total);
-        const units=[...new Set(data.flatMap(j=>j.units))].filter(n=>n.endsWith("科"));
-        assert.equal(units.length,8);
-        for(const dept of units)for(const q of ["","資訊"]){
+        assert.equal(data.filter(j=>j.qualKey.includes("資訊")).length,info);
+        for(const dept of ["",...units,unknown])for(const q of ["","資訊"]){
             const {visible}=findResults({...defaults,area:"",dept,q,years});
-            assert.equal(visible.length,data.filter(j=>j.units.includes(dept) && j.qualKey.includes(q)).length);
+            const expected=data.filter(j=>(dept===unknown?!j.units.length:!dept || j.units.includes(dept)) && j.qualKey.includes(q));
+            assert.deepEqual(new Set(visible.map(j=>j.id)),new Set(expected.map(j=>j.id)));
             assert.ok(visible.every(j=>j.date>=starts[years] && j.date<=asOf));
         }
     }
+});
+
+test("各期間依公告日期計算，十年與全部涵蓋不同的 2016 年公告",()=>{
+    assert.deepEqual([starts["1m"],starts["3m"],starts["6m"],starts["10"],starts.all],
+        ["2026-11-08","2026-09-08","2026-06-08","2016-12-08","2016-01-01"]);
+    assert.ok(annualRecords("3m").some(j=>j.id==="185927" && j.date===starts["3m"]));
+    assert.ok(annualRecords("all").some(j=>j.id==="84417" && j.qualKey.includes("資訊")));
+    assert.ok(!annualRecords("10").some(j=>j.id==="84417"));
 });

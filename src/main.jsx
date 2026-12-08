@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {agencies,areas,asOf,byId,defaults,divisions,day,filterUrl,findResults,isBureau,periods,readFilters,statusMatch,unknown} from "./model.js";
+import {agencies,areas,asOf,byId,defaults,divisions,day,filterUrl,findResults,isBureau,overviewHash,periodOptions,periods,readFilters,statusMatch,unknown} from "./model.js";
 import {JobDetail,JobRow,Modal,Overview,Select,TextFilter} from "./components.jsx";
 import "./style.css";
 
@@ -8,22 +8,10 @@ const pageSize=12;
 const statLabels={all:"全部",open:"報名中",past:"歷史公告"};
 const sortOptions=[["deadline","收件截止：近到遠"],["quota","正取名額：多到少"]];
 const areaOptions=[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])];
-const yearOptions=Object.entries(periods);
-const overviewHash={"1":"#annualOverview","3":"#unitOverview-3","5":"#unitOverview"};
-function initialOverview() {
-    for(const [years,hash] of Object.entries(overviewHash)){
-        if(location.hash===hash)return years;
-    }
-    const params=new URLSearchParams(location.search);
-    const selected=history.state?.reportYears;
-    if(Object.hasOwn(overviewHash,selected))return selected;
-    if(params.get("view")==="units" || location.hash==="#results")return readFilters().years;
-    return "5";
-}
 function App(){
     const [f,setFilters]=useState(readFilters);
     const [hash,setHash]=useState(location.hash);
-    const [overview,setOverview]=useState(initialOverview);
+    const overview=f.years;
     const [sources,setSources]=useState(false);
     const scrollPosition=useRef(0);
     const heading=useRef(null);
@@ -37,7 +25,7 @@ function App(){
     const start=(page-1)*pageSize;
     useEffect(()=>{
         const change=()=>{
-            setHash(location.hash);setFilters(readFilters());setOverview(initialOverview());
+            setHash(location.hash);setFilters(readFilters());
         };
         window.addEventListener("hashchange",change);window.addEventListener("popstate",change);
         return ()=>{window.removeEventListener("hashchange",change);window.removeEventListener("popstate",change);};
@@ -56,13 +44,20 @@ function App(){
             heading.current?.focus({preventScroll:true});
             heading.current?.scrollIntoView({block:"start"});
         }
-        if(Object.values(overviewHash).includes(hash) || (!hash && new URLSearchParams(location.search).get("view")==="units")){
+        const params=new URLSearchParams(location.search);
+        if(Object.values(overviewHash).includes(hash)){
+            const filters=readFilters();
+            if(isBureau(filters.org) && params.get("years")!==filters.years){
+                try {history.replaceState(null,"",filterUrl(filters,hash));} catch { /* Offline readers may restrict query updates. */ }
+            }
+        }
+        if(Object.values(overviewHash).includes(hash) || (!hash && params.get("view")==="units")){
             document.getElementById("unitOverview")?.scrollIntoView({block:"start"});
         }
     },[hash]);
     function apply(next,route="#list"){
         setFilters(next);setHash(route);
-        try {history.replaceState({reportYears:overview},"",filterUrl(next,route));} catch { /* Standalone files can restrict changes to the query string. */ }
+        try {history.replaceState(null,"",filterUrl(next,route));} catch { /* Standalone files can restrict changes to the query string. */ }
     }
     function change(values){
         const next={...f,p:1,...values};
@@ -71,14 +66,11 @@ function App(){
     }
     function clear(){apply({...defaults,area:"",org:"",q:"",sort:f.sort});}
     function selectPeriod(years){
-        const route=overviewHash[years];
-        history.replaceState({...history.state,reportYears:years},"",route);
-        setOverview(years);
-        setHash(route);
+        apply({...f,years,p:1},overviewHash[years]);
     }
     function openDepartment(next){
         const route="#results";
-        try {history.pushState({reportYears:overview},"",filterUrl(next,route));} catch { /* Filters still work in an offline copy. */ }
+        try {history.pushState(null,"",filterUrl(next,route));} catch { /* Filters still work in an offline copy. */ }
         setFilters(next);setHash(route);
         if(hash===route){
             heading.current?.focus({preventScroll:true});
@@ -108,7 +100,7 @@ function App(){
                     <Select id="area" label="工作地點" value={f.area} options={areaOptions} onChange={area=>change({area})}/>
                     <div><TextFilter id="keyword" label="條件資格" value={f.q} onChange={q=>change({q})} placeholder="如：資訊、護理"/>
                     <div className="hint">多個關鍵字用空格分隔，須全部符合。</div></div>
-                    {showUnits && <Select id="years" label="查詢期間" value={f.years} options={yearOptions} onChange={years=>change({years})}/>}
+                    {showUnits && <Select id="years" label="查詢期間" value={f.years} options={periodOptions} onChange={years=>change({years})}/>}
                     <label className="check"><input type="checkbox" checked={f.scope==="work"} onChange={e=>change({scope:e.target.checked?"work":""})}/>也搜尋職稱與工作項目</label>
                     <div className="filter-bottom"><button className="clear" onClick={clear}>清除全部篩選</button></div>
                 </div></aside>
@@ -125,7 +117,7 @@ function App(){
             {showUnits && <Overview years={overview} setYears={selectPeriod} onDrillDown={openDepartment} periodAnchor={overview==="5"?undefined:overviewHash[overview].slice(1)}/>}
         </>}</main>
         <footer className="shell footer"><span>職缺索引</span><p>報名時間及資格請以徵才機關簡章為準。</p></footer>
-        {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 2026 年 12 月 8 日。全臺職缺採近一年起刊的當期公告，桃園市政府衛生局另收錄近五年可核對的歷史資料。科別依簡章明載的招募單位分類。</p>
+        {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 2026 年 12 月 8 日。全臺職缺採近一年起刊的當期公告。桃園市政府衛生局的歷史資料從 2016 年起收錄，涵蓋可核對的公告。科別依簡章明載的招募單位分類。</p>
             <p>收件截止依距資料日的天數排序。同日截止時，優先顯示正取名額較多的職缺。選定科別後，跨科聯招顯示該科正取數。</p>
             <div className="source-links"><a href="https://dgpajobs.talllkai.com/job/" target="_blank" rel="noreferrer">事求人開放資料版</a><a href="https://data.gov.tw/dataset/7229" target="_blank" rel="noreferrer">人事行政總處開放資料</a><a href="https://dph.tycg.gov.tw/News.aspx?n=4221" target="_blank" rel="noreferrer">桃園市政府衛生局徵才公告</a></div></Modal>}
     </>;

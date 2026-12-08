@@ -2,8 +2,20 @@ import jobs from "./jobs.json" with {type:"json"};
 
 export const bureau = "桃園市政府衛生局";
 export const asOf = "2026-12-08";
-export const starts = {1:"2025-12-08", 3:"2023-12-08", 5:"2021-12-08"};
-export const periods = {1:"近一年", 3:"近三年", 5:"近五年"};
+const ranges=[
+    ["1m","近一個月","2026-11-08","#unitOverview-1m"],
+    ["3m","近三個月","2026-09-08","#unitOverview-3m"],
+    ["6m","近半年","2026-06-08","#unitOverview-6m"],
+    ["1","近一年","2025-12-08","#annualOverview"],
+    ["3","近三年","2023-12-08","#unitOverview-3"],
+    ["5","近五年","2021-12-08","#unitOverview"],
+    ["10","近十年","2016-12-08","#unitOverview-10"],
+    ["all","全部（2016 年起）","2016-01-01","#unitOverview-all"]
+];
+export const periodOptions=ranges.map(([value,label])=>[value,label]);
+export const periods=Object.fromEntries(periodOptions);
+export const starts=Object.fromEntries(ranges.map(([value,,start])=>[value,start]));
+export const overviewHash=Object.fromEntries(ranges.map(([value,,,hash])=>[value,hash]));
 export const unknown = "科別未載明";
 export const defaults = {org:bureau, area:"桃園市", q:"資訊", dept:"", years:"1", status:"all", sort:"deadline", scope:"", p:1};
 export const normalize = value => (value || "").normalize("NFKC").toLowerCase().replaceAll("臺","台");
@@ -32,6 +44,11 @@ export function readFilters() {
     const f={...defaults};
     for(const key of Object.keys(f)) if(params.has(key)) f[key]=params.get(key);
     f.years=Object.hasOwn(starts,f.years) && isBureau(f.org) ? f.years : "1";
+    if(isBureau(f.org)){
+        const report=ranges.find(([,,,hash])=>hash===location.hash);
+        if(report)f.years=report[0];
+        else if(!location.search && (!location.hash || location.hash==="#list" || location.hash.startsWith("#job=")))f.years="5";
+    }
     f.status=["all","open","past"].includes(f.status)?f.status:"all";
     f.sort=f.sort==="quota"?"quota":"deadline";
     f.p=Math.max(1,parseInt(f.p,10)||1);
@@ -41,7 +58,7 @@ export function filterUrl(filters,hash="#list") {
     const url=new URL(location.href);
     url.search="";
     for(const key of Object.keys(defaults)) {
-        if(filters[key]!==defaults[key]) url.searchParams.set(key,filters[key]);
+        if(filters[key]!==defaults[key] || (key==="years" && isBureau(filters.org))) url.searchParams.set(key,filters[key]);
     }
     url.hash=hash;
     return url;
