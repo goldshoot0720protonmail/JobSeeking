@@ -8,7 +8,7 @@ namespace JobSeeking;
 
 internal sealed class JobView : UserControl
 {
-    private const int PageSize = 12;
+    private const int PageSize = 25;
     private readonly Catalog catalog = Catalog.Shared;
     private readonly TextBox agency = new() { Text = Catalog.Bureau };
     private readonly TextBox area = new() { Text = "桃園市" };

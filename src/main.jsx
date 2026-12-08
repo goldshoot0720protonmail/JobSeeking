@@ -4,7 +4,7 @@ import {agencies,areas,asOf,byId,defaults,divisions,day,filterUrl,findResults,is
 import {JobDetail,JobRow,Modal,Overview,Select,TextFilter} from "./components.jsx";
 import "./style.css";
 
-const pageSize=12;
+const pageSize=25;
 const statLabels={all:"全部",open:"報名中",past:"歷史公告"};
 const sortOptions=[["deadline","收件截止：近到遠"],["quota","正取名額：多到少"]];
 const areaOptions=[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])];
