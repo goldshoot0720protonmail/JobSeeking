@@ -17,25 +17,38 @@ jobs:
           dotnet workload install ios --version 10.0.101
           sudo xcode-select -s "$(realpath /Applications/Xcode_26.1.app)/Contents/Developer"
           xcodebuild -version
-      - name: Build and launch on an iPhone simulator
+      - name: Start the iPhone simulator
+        run: |
+          device="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for d in json.load(sys.stdin)["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-1"] if d["name"].startswith("iPhone")))')"
+          echo "device=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+      - name: Build and package the simulator app
         shell: bash
         run: |
-          arch="$(uname -m)"
-          rid=iossimulator-arm64
-          if [ "$arch" = "x86_64" ]; then rid=iossimulator-x64; fi
-          dotnet build native/JobSeeking.iOS -c Debug -r "$rid"
+          dotnet build native/JobSeeking.iOS -c Release -r iossimulator-arm64
           app="$(find native/JobSeeking.iOS/bin -name '*.app' -type d | head -1)"
-          device="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for d in json.load(sys.stdin)["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-1"] if d["name"].startswith("iPhone")))')"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$app"
-          launch="$(xcrun simctl launch "$device" tw.jobseeking.vacancies)"
-          echo "$launch"
-          sleep 5
-          ps -p "${launch##* }" -o command= | grep JobSeeking
+          echo "app=$app" >> "$GITHUB_ENV"
           test -f "$app/Assets.car"
           ditto -c -k --keepParent "$app" JobSeeking-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
           name: JobSeeking-iOS-Simulator
           path: JobSeeking-iOS-Simulator.zip
+      - name: Verify the installed app and capture its screen
+        run: |
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          launch="$(xcrun simctl launch --stdout="$RUNNER_TEMP/app.stdout" --stderr="$RUNNER_TEMP/app.stderr" "$device" tw.jobseeking.vacancies)"
+          echo "$launch"
+          sleep 8
+          xcrun simctl io "$device" screenshot simulator-screen.png
+          if ! ps -p "${launch##* }" -o pid=,command=; then
+            cat "$RUNNER_TEMP"/app.std* || true
+            xcrun simctl spawn "$device" log show --last 2m --style compact --predicate 'process == "JobSeeking.iOS"' | tail -100
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('simulator-screen.png') != ''
+        with:
+          name: simulator-screen
+          path: simulator-screen.png
