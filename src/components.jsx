@@ -20,8 +20,7 @@ export function Modal({title,close,children}) {
         <div className="dialog-head"><h2 id="dialog-title">{title}</h2><button onClick={close} aria-label="關閉視窗">×</button></div>{children}
     </dialog>;
 }
-export function Overview({years,setYears,onDrillDown}) {
-    const sectionId=setYears?"unitOverview":"annualOverview";
+export function Overview({years,setYears,onDrillDown,periodAnchor}) {
     const {summary,assigned,total}=useMemo(()=>{
         const records=annualRecords(years);
         const summary=divisions.filter(unit=>unit.endsWith("科")).map(unit=>{
@@ -35,18 +34,17 @@ export function Overview({years,setYears,onDrillDown}) {
         return <a href={filterUrl(f,"#results").href} aria-label={unit+"，"+(q?"資格含資訊":"全部公告")+"，"+amount+" 筆"}
             onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onDrillDown(f);}}}>{amount}</a>;
     }
-    return <section className="unit-overview" id={sectionId} aria-labelledby={sectionId+"Title"}>
-        <header className="overview-head"><div><h2 id={sectionId+"Title"}>{periods[years]}各科徵才紀錄</h2>
+    return <section className="unit-overview" id="unitOverview" aria-labelledby="unitOverviewTitle">
+        <header className="overview-head" id={periodAnchor}><div><h2 id="unitOverviewTitle">{periods[years]}各科徵才紀錄</h2>
             <p className="year-caption">{bureau} · {day(starts[years])} 至 {day(asOf)}</p></div>
-            {setYears && <div className="tabs overview-years" role="group" aria-label="統計期間">
-                {["3","5"].map(n=><button key={n} aria-label={periods[n]+"各科徵才紀錄"} aria-pressed={years===n} onClick={()=>setYears(n)}>{periods[n]}</button>)}
-                <a className="annual-jump" href="#annualOverview">近一年</a>
-            </div>}</header>
-        <table className="unit-table" aria-labelledby={sectionId+"Title"}><thead><tr><th scope="col">科別</th><th scope="col">資格含「資訊」</th><th scope="col">全部公告</th></tr></thead>
+            <div className="tabs overview-years" role="group" aria-label="統計期間">
+                {Object.entries(periods).map(([n,label])=><button key={n} aria-label={label+"各科徵才紀錄"} aria-pressed={years===n} onClick={()=>setYears(n)}>{label}</button>)}
+            </div></header>
+        <table className="unit-table" aria-labelledby="unitOverviewTitle"><thead><tr><th scope="col">科別</th><th scope="col">資格含「資訊」</th><th scope="col">全部公告</th></tr></thead>
         <tbody>{summary.map(({unit,info,all})=><tr key={unit}><th scope="row">{unit}</th>
             <td className="info-count">{link(unit,"資訊",info)}</td><td>{link(unit,"",all)}</td></tr>)}</tbody></table>
         <div className="overview-foot"><p className="hint">點選筆數可查看職缺。</p>
-            <details><summary>統計範圍</summary><p className="hint">全局已核實 {total} 筆，其中 {total-assigned} 筆科別未載明。統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別，歷史來源僅涵蓋可查證的公告。</p></details>
+            <details><summary>統計範圍</summary><p className="hint">全局已核實 {total} 筆，其中 {total-assigned} 筆科別未載明。統計依公告起日，未載起日時採收件截止日。跨科聯招計入各參與科別，歷史來源僅涵蓋可查證的公告。<a href="https://dgpajobs.talllkai.com/historyjobs" target="_blank" rel="noreferrer">查詢原站歷史職缺（2016 年起）</a></p></details>
         </div>
     </section>;
 }

@@ -29,12 +29,11 @@
 @media(max-width:730px){.filter-body{gap:12px}.select-wrap select{font-size:1rem}.sort select{font-size:.85rem}.filter-field{align-self:start}}
 @media(max-width:420px){.filter-body{grid-template-columns:minmax(0,1fr)}.result-head{flex-wrap:wrap}}
 
-.unit-overview{margin:0 0 24px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
+.unit-overview{margin:24px 0 0;scroll-margin-top:14px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
 .overview-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px 12px}
 .overview-head h2{font-size:1.3rem;margin:0}.year-caption{margin:3px 0 0;color:var(--muted);font-size:.9rem}
 .overview-years.tabs{padding:0;flex-shrink:0}
-.annual-jump{align-self:center;font-size:.9rem}
-#annualOverview{margin:24px 0 0;scroll-margin-top:14px}
+.intro p a{color:inherit;text-underline-offset:3px}
 .unit-table{width:100%;border-collapse:collapse;font-size:.95rem;font-variant-numeric:tabular-nums}
 .unit-table th,.unit-table td{padding:3px 22px;border-bottom:1px solid var(--line);text-align:right}
 .unit-table th:first-child{text-align:left}.unit-table tbody th{font-weight:550}

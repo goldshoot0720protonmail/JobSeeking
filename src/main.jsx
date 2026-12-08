@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {agencies,areas,asOf,bureau,byId,defaults,divisions,day,filterUrl,findResults,isBureau,periods,readFilters,starts,statusMatch,unknown} from "./model.js";
+import {agencies,areas,asOf,byId,defaults,divisions,day,filterUrl,findResults,isBureau,periods,readFilters,statusMatch,unknown} from "./model.js";
 import {JobDetail,JobRow,Modal,Overview,Select,TextFilter} from "./components.jsx";
 import "./style.css";
 
@@ -9,12 +9,16 @@ const statLabels={all:"全部",open:"報名中",past:"歷史公告"};
 const sortOptions=[["deadline","收件截止：近到遠"],["quota","正取名額：多到少"]];
 const areaOptions=[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])];
 const yearOptions=Object.entries(periods);
+const overviewHash={"1":"#annualOverview","3":"#unitOverview-3","5":"#unitOverview"};
 function initialOverview() {
+    for(const [years,hash] of Object.entries(overviewHash)){
+        if(location.hash===hash)return years;
+    }
     const params=new URLSearchParams(location.search);
     const selected=history.state?.reportYears;
-    if(selected==="3" || selected==="5")return selected;
-    const requested=params.get("view")==="units" || location.hash==="#results";
-    return requested && readFilters().years==="3" ? "3" : "5";
+    if(Object.hasOwn(overviewHash,selected))return selected;
+    if(params.get("view")==="units" || location.hash==="#results")return readFilters().years;
+    return "5";
 }
 function App(){
     const [f,setFilters]=useState(readFilters);
@@ -52,8 +56,8 @@ function App(){
             heading.current?.focus({preventScroll:true});
             heading.current?.scrollIntoView({block:"start"});
         }
-        if(hash==="#annualOverview" || (!hash && new URLSearchParams(location.search).get("view")==="units" && readFilters().years==="1")){
-            document.getElementById("annualOverview")?.scrollIntoView({block:"start"});
+        if(Object.values(overviewHash).includes(hash) || (!hash && new URLSearchParams(location.search).get("view")==="units")){
+            document.getElementById("unitOverview")?.scrollIntoView({block:"start"});
         }
     },[hash]);
     function apply(next,route="#list"){
@@ -67,8 +71,10 @@ function App(){
     }
     function clear(){apply({...defaults,area:"",org:"",q:"",sort:f.sort});}
     function selectPeriod(years){
+        const route=overviewHash[years];
+        history.replaceState({...history.state,reportYears:years},"",route);
         setOverview(years);
-        history.replaceState({...history.state,reportYears:years},"");
+        setHash(route);
     }
     function openDepartment(next){
         const route="#results";
@@ -92,9 +98,8 @@ function App(){
             <div className="mast-tools"><span className="edition">資料截至 <time>{day(asOf)}</time></span><button className="source-button" onClick={()=>setSources(true)}>資料來源</button></div>
         </div></header>
         <main id="content" className="shell">{id?<JobDetail job={job} q={f.q}/>:<>
-            <section className="intro"><div><h1>公部門職缺查詢</h1><p>依工作地點、徵才機關、科別與資格條件查找職缺。</p></div>
+            <section className="intro"><div><h1>公部門職缺查詢</h1><p>依工作地點、徵才機關、科別與資格條件查找職缺。{showUnits && <a href={overviewHash[overview]}>跳至各科徵才紀錄</a>}</p></div>
             <div className="period"><span>資料截至</span><strong>{day(asOf)}</strong></div></section>
-            {showUnits && <Overview years={overview} setYears={selectPeriod} onDrillDown={openDepartment}/>}
             <div className="layout"><aside className="filters" aria-label="篩選條件">
                 <div className="filter-head"><h2>篩選條件</h2><span className="sliders" aria-hidden="true"><i/><i/><i/></span></div>
                 <div className="filter-body"><TextFilter id="org" label="徵才機關" list="agencies" value={f.org} onChange={org=>change({org})} placeholder="輸入機關名稱"/>
@@ -117,7 +122,7 @@ function App(){
                         <div><button disabled={page<=1} onClick={()=>paginate(page-1)}>上一頁</button><span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>paginate(page+1)}>下一頁</button></div></nav>
                         :<div className="empty"><h3>沒有符合條件的職缺</h3><button className="clear" onClick={clear}>清除篩選並顯示全部職缺</button></div>}
                 </section></div>
-            {showUnits && <Overview years="1" onDrillDown={openDepartment}/>}
+            {showUnits && <Overview years={overview} setYears={selectPeriod} onDrillDown={openDepartment} periodAnchor={overview==="5"?undefined:overviewHash[overview].slice(1)}/>}
         </>}</main>
         <footer className="shell footer"><span>職缺索引</span><p>報名時間及資格請以徵才機關簡章為準。</p></footer>
         {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 2026 年 12 月 8 日。全臺職缺採近一年起刊的當期公告，桃園市政府衛生局另收錄近五年可核對的歷史資料。科別依簡章明載的招募單位分類。</p>
