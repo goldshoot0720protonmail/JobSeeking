@@ -2,29 +2,36 @@ import jobs from "./jobs.json" with {type:"json"};
 import report from "./report.json" with {type:"json"};
 
 export const bureau = "桃園市政府衛生局";
-export const {asOf,ranges}=report;
+export const bundledSnapshot={jobs,report};
+export let {asOf,ranges}=report;
 export const periodOptions=ranges.map(([value,label])=>[value,label]);
 export const periods=Object.fromEntries(periodOptions);
-export const starts=Object.fromEntries(ranges.map(([value,,start])=>[value,start]));
+export let starts=Object.fromEntries(ranges.map(([value,,start])=>[value,start]));
 export const overviewHash=Object.fromEntries(ranges.map(([value,,,hash])=>[value,hash]));
 export const unknown = "科別未載明";
 export const defaults = {org:bureau, area:"桃園市", q:"資訊", dept:"", years:"1m", status:"all", sort:"deadline", scope:"", p:1};
 export const normalize = value => (value || "").normalize("NFKC").toLowerCase().replaceAll("臺","台");
 export const day = value => !value ? "未載明" : value.startsWith("2910") ? "未定" : value.replaceAll("-","/");
 const names = values => [...new Set(values)].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
-export const agencies = names(jobs.map(job=>job.org));
-export const divisions = names(jobs.flatMap(job=>Object.keys(job.departments || {})));
-const operatingDate = Date.parse(asOf);
-export const records = jobs.map(job=>{
-    const units=Object.keys(job.departments || {});
-    const locations=(job.area || "").split(/[\s,，、]+/u).filter(Boolean);
-    return {...job, units, locations, date:job.start || job.end,
-        open:Boolean(job.current && job.start<=asOf && job.end>=asOf),
-        distance:job.end && !job.end.startsWith("2910") ? Math.abs(Date.parse(job.end)-operatingDate) : Infinity,
-        orgKey:normalize(job.org), qualKey:normalize(job.qual), workKey:normalize([job.title,job.label,job.duties].join(" "))};
-});
-export const areas=names(records.flatMap(job=>job.locations));
-export const byId=new Map(records.map(job=>[job.id,job]));
+export let agencies,divisions,records,areas,byId;
+export function setCatalog(snapshot){
+    ({asOf,ranges}=snapshot.report);
+    starts=Object.fromEntries(ranges.map(([value,,start])=>[value,start]));
+    agencies=names(snapshot.jobs.map(job=>job.org));
+    divisions=names(snapshot.jobs.flatMap(job=>Object.keys(job.departments || {})));
+    const operatingDate=Date.parse(asOf);
+    records=snapshot.jobs.map(job=>{
+        const units=Object.keys(job.departments || {});
+        const locations=(job.area || "").split(/[\s,，、]+/u).filter(Boolean);
+        return {...job, units, locations, date:job.start || job.end,
+            open:Boolean(job.current && job.start<=asOf && job.end>=asOf),
+            distance:job.end && !job.end.startsWith("2910") ? Math.abs(Date.parse(job.end)-operatingDate) : Infinity,
+            orgKey:normalize(job.org), qualKey:normalize(job.qual), workKey:normalize([job.title,job.label,job.duties].join(" "))};
+    });
+    areas=names(records.flatMap(job=>job.locations));
+    byId=new Map(records.map(job=>[job.id,job]));
+}
+setCatalog(bundledSnapshot);
 export const words=q=>normalize(q).trim().split(/[\s,，、]+/u).filter(Boolean);
 export function isBureau(input) {
     const org=normalize(input.trim());

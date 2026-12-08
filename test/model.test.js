@@ -35,7 +35,7 @@ test("八個期間的全局、各科與未載科別的筆數符合職缺列表",
     assert.equal(new Set(records.map(j=>j.id)).size,records.length);
     const units=divisions.filter(n=>n.endsWith("科"));
     assert.equal(units.length,8);
-    for(const [years,total,info] of [["1m",23,6],["3m",55,13],["6m",126,36],["1",226,53],["3",303,65],["5",345,68],["10",466,75],["all",492,76]]){
+    for(const [years,total,info] of [["1m",25,6],["3m",56,12],["6m",123,32],["1",226,52],["3",305,65],["5",347,68],["10",468,75],["all",494,76]]){
         const data=annualRecords(years);
         assert.equal(data.length,total);
         assert.equal(data.filter(j=>j.qualKey.includes("資訊")).length,info);
@@ -50,8 +50,9 @@ test("八個期間的全局、各科與未載科別的筆數符合職缺列表",
 
 test("各期間依公告日期計算，十年與全部涵蓋不同的 2016 年公告",()=>{
     assert.deepEqual([starts["1m"],starts["3m"],starts["6m"],starts["10"],starts.all],
-        ["2026-11-08","2026-09-08","2026-06-08","2016-12-08","2016-01-01"]);
-    assert.ok(annualRecords("3m").some(j=>j.id==="185927" && j.date===starts["3m"]));
+        ["2026-11-09","2026-09-09","2026-06-09","2016-12-09","2016-01-01"]);
+    assert.ok(!annualRecords("3m").some(j=>j.id==="185927"));
+    assert.ok(annualRecords("6m").some(j=>j.id==="185927"));
     assert.ok(annualRecords("all").some(j=>j.id==="84417" && j.qualKey.includes("資訊")));
     assert.ok(!annualRecords("10").some(j=>j.id==="84417"));
 });

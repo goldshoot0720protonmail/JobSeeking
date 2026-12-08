@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/feeds/official-jobs.xml",
+      "destination": "https://web3.dgpa.gov.tw/WANT03FRONT/AP/WANTF00003.aspx?GETJOB=Y"
+    }
+  ]
+}

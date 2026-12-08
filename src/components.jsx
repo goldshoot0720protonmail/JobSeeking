@@ -34,7 +34,7 @@ export function Overview({years,query,setYears,onDrillDown,periodAnchor}) {
         const missing=records.filter(job=>!job.units.length);
         return {summary,unassigned:missing.length,unknownInfo:missing.filter(qualifies).length,
             total:records.length,totalInfo:records.filter(qualifies).length};
-    },[years,query]);
+    },[years,query,starts]);
     function link(unit,q,amount) {
         const f={...defaults,org:bureau,area:"",years,dept:unit,q};
         return <a href={filterUrl(f,"#results").href} aria-label={(unit||"全局")+"，"+(q?"資格含"+q:"全部公告")+"，"+amount+" 筆"}

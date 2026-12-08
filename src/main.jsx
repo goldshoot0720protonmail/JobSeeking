@@ -2,14 +2,15 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {agencies,areas,asOf,byId,defaults,divisions,day,filterUrl,findResults,isBureau,overviewHash,periodOptions,periods,readFilters,statusMatch,unknown} from "./model.js";
 import {BureauNotices,JobDetail,JobRow,Modal,Overview,Select,TextFilter} from "./components.jsx";
-import {records} from "./model.js";
+import {records,bundledSnapshot,setCatalog} from "./model.js";
+import {interval,mergeFeed,parseFeed,savedSnapshot,saveSnapshot,syncTime} from "./jobSync.js";
 import "./style.css";
 
 const pageSize=25;
 const statLabels={all:"全部",open:"報名中",past:"歷史公告"};
 const sortOptions=[["deadline","收件截止：近到遠"],["quota","正取名額：多到少"]];
-const areaOptions=[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])];
-function App(){
+function App({snapshot,syncStatus}){
+    const areaOptions=useMemo(()=>[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])],[snapshot]);
     const [f,setFilters]=useState(readFilters);
     const [hash,setHash]=useState(location.hash);
     const overview=f.years;
@@ -20,7 +21,7 @@ function App(){
     const id=hash.startsWith("#job=")?hash.slice(5):"";
     const job=byId.get(id);
     const showUnits=isBureau(f.org);
-    const {base,scoped,visible}=useMemo(()=>findResults(f),[f]);
+    const {base,scoped,visible}=useMemo(()=>findResults(f),[f,snapshot]);
     const pages=Math.max(1,Math.ceil(visible.length/pageSize));
     const page=Math.min(f.p,pages);
     const start=(page-1)*pageSize;
@@ -94,7 +95,10 @@ function App(){
         </div></header>
         <main id="content" className="shell">{hash==="#official-notices"?<BureauNotices jobs={records}/>:id?<JobDetail job={job} q={f.q}/>:<>
             <section className="intro"><div><h1>公部門職缺查詢</h1><p>依工作地點、徵才機關、科別與資格條件查找職缺。{showUnits && <a href={overviewHash[overview]}>跳至各科徵才紀錄</a>}</p></div>
-            <div className="period"><span>資料截至</span><strong>{day(asOf)}</strong></div></section>
+            <div className="period sync-period"><span>資料截至</span><strong>{day(asOf)}</strong>
+                <span>職缺最近同步成功（臺灣時間）</span>
+                <strong>{snapshot.report.lastSyncedAt?<time dateTime={snapshot.report.lastSyncedAt}>{syncTime(snapshot.report.lastSyncedAt)}</time>:"尚無同步紀錄"}</strong>
+                {syncStatus && <small role="status">{syncStatus}</small>}</div></section>
             <div className="layout"><aside className="filters" aria-label="篩選條件">
                 <div className="filter-head"><h2>篩選條件</h2><span className="sliders" aria-hidden="true"><i/><i/><i/></span></div>
                 <div className="filter-body"><TextFilter id="org" label="徵才機關" list="agencies" value={f.org} onChange={org=>change({org})} placeholder="輸入機關名稱"/>
@@ -121,9 +125,44 @@ function App(){
             {showUnits && <Overview years={overview} query={f.q.trim()||defaults.q} setYears={selectPeriod} onDrillDown={openDepartment} periodAnchor={overview==="5"?undefined:overviewHash[overview].slice(1)}/>}
         </>}</main>
         <footer className="shell footer"><span>職缺索引</span><p>報名時間及資格請以徵才機關簡章為準。</p></footer>
-        {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 2026 年 12 月 8 日。全臺職缺採近一年起刊的當期公告。桃園市政府衛生局的歷史資料從 2016 年起收錄，涵蓋可核對的公告。科別依簡章明載的招募單位分類。</p>
+        {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}><p>資料截至 {day(asOf)}。線上版開啟時同步事求人當期職缺，頁面持續開啟時每小時檢查。衛生局的歷史公告、面試與錄取名單另外核對。</p>
             <p>收件截止依距資料日的天數排序。同日截止時，優先顯示正取名額較多的職缺。選定科別後，跨科聯招顯示該科正取數。</p>
             <div className="source-links"><a href="https://dgpajobs.talllkai.com/job/" target="_blank" rel="noreferrer">事求人開放資料版</a><a href="https://data.gov.tw/dataset/7229" target="_blank" rel="noreferrer">人事行政總處開放資料</a><a href="https://dph.tycg.gov.tw/News.aspx?n=4221" target="_blank" rel="noreferrer">桃園市政府衛生局徵才公告</a></div></Modal>}
     </>;
 }
-createRoot(document.getElementById("root")).render(<App/>);
+const root=createRoot(document.getElementById("root"));
+let current=bundledSnapshot;
+function show(status=""){root.render(<App snapshot={current} syncStatus={status}/>);}
+function applySnapshot(data){setCatalog(data);current=data;show();}
+const isWeb=/^https?:$/.test(location.protocol);
+show(isWeb?"正在同步職缺…":"離線檔案");
+if(isWeb){
+    let busy=false,lastAttempt=0;
+    async function synchronize(){
+        if(busy || document.hidden) return;
+        busy=true;
+        lastAttempt=Date.now();
+        try{
+            const response=await fetch("/feeds/official-jobs.xml",{cache:"no-store",signal:AbortSignal.timeout(45000)});
+            if(!response.ok) throw Error("來源無法讀取");
+            const feed=parseFeed(await response.text());
+            const snapshot=mergeFeed(current,feed,new Date().toISOString());
+            applySnapshot(snapshot);
+            await saveSnapshot(snapshot).catch(()=>{});
+        }catch{show("同步未完成，顯示已保存的職缺。");}
+        finally{busy=false;}
+    }
+    async function startSync(){
+        try{
+            const cached=await savedSnapshot();
+            if(cached?.report?.lastSyncedAt && cached.report.asOf>=current.report.asOf &&
+                cached.report.lastSyncedAt>(current.report.lastSyncedAt||"")) applySnapshot(cached);
+        }catch{ /* Private browsing can disable local storage. */ }
+        await synchronize();
+        function check(){if(Date.now()-lastAttempt>=interval) void synchronize();}
+        setInterval(check,60000);
+        document.addEventListener("visibilitychange",check);
+        window.addEventListener("online",synchronize);
+    }
+    void startSync();
+}
