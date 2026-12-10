@@ -38,6 +38,8 @@ Windows 固定備援於臺灣時間 03:15、09:15、15:15、21:15 執行。關�
 
 以目前的 Windows 帳號執行 `scripts/configure_backup_tasks.ps1` 可安裝排程。可在 Windows 工作排程器查看固定工作 `JobSeeking-OfficialFeed-Backup` 和開機補跑工作 `JobSeeking-OfficialFeed-StartupBackup`。兩者使用登入帳號的 Git 認證。電腦開機、已登入且連網時即可下載及發布。
 
+GitHub 排在臺灣時間 03:47、09:47、15:47、21:47 檢查。Windows 剛發布時，GitHub 會在執行摘要列出該次發布時間。超過六小時才向官方重新下載。Windows 背景執行紀錄位於 `%LOCALAPPDATA%\JobSeeking\backup.log`。執行 `python scripts/backup_feed.py --dry-run` 可試跑下載、驗證及 Git 推送，正式資料及排程時間不受影響。
+
 三個版本使用 Avalonia 與 .NET 10，共用網頁的公告資料及統計期間。資料內建於 App，可離線查詢。首次開啟與「清除全部篩選」都會回到桃園市政府衛生局、桃園市、資訊、近一個月與第一頁。可直接輸入其他資格關鍵字，再點各科筆數查看職缺。原始公告及科別佐證連結會開啟系統瀏覽器。
 
 | 平台 | 建置或啟動 |

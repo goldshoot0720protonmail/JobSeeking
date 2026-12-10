@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 SOURCE = "https://web3.dgpa.gov.tw/WANT03FRONT/AP/WANTF00003.aspx?GETJOB=Y"
@@ -20,7 +21,8 @@ def recently_published(last, now):
 
 def publish(path):
     data = subprocess.check_output(["curl", "--fail", "--silent", "--show-error",
-                                    "--max-time", "45", "--retry", "1", SOURCE])
+                                    "--connect-timeout", "12", "--max-time", "45", "--retry", "1", SOURCE],
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stderr=sys.stderr)
     root = ET.fromstring(data)
     day = root.findtext("ANNOUNCE_DATE", "")
     if len(day) != 7 or not day.isdecimal():
@@ -45,7 +47,8 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     parser.add_argument("--skip-if-recent", action="store_true")
     args = parser.parse_args()
-    if args.skip_if_recent and recently_published(last_publication(args.destination), datetime.now(timezone.utc)):
-        print("Skipped: the feed was published within six hours.")
+    last = last_publication(args.destination) if args.skip_if_recent else None
+    if recently_published(last, datetime.now(timezone.utc)):
+        print(f"Using the verified feed published at {last.isoformat()} (within six hours).")
     else:
         publish(args.destination)

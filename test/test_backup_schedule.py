@@ -89,6 +89,19 @@ class BackupScheduleTests(unittest.TestCase):
         self.run_task("regular")
         self.assertEqual(self.publish.call_count, 2)
 
+    def test_regular_slot_waits_for_previous_download_seconds(self):
+        self.now = at(10, 9, 15) + timedelta(seconds=4)
+        self.run_task("regular")
+        self.now = at(10, 15, 15)
+
+        def wait(seconds):
+            self.assertEqual(seconds, 4)
+            self.now += timedelta(seconds=seconds)
+
+        self.run_task("regular", wait)
+        self.assertEqual(self.publish.call_count, 2)
+        self.assertEqual(self.now, at(10, 15, 15) + timedelta(seconds=4))
+
     def test_second_boot_still_uses_first_boot_of_that_taiwan_day(self):
         def event(stamp):
             return f"<Events><Event><System><TimeCreated SystemTime='{stamp}'/></System></Event></Events>".encode()

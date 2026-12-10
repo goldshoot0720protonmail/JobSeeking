@@ -5,12 +5,14 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 from time import sleep
 import xml.etree.ElementTree as ET
-from publish_feed import recently_published
+from publish_feed import COOLDOWN, recently_published
 
 TAIPEI = timezone(timedelta(hours=8))
 BOOT_DELAY = timedelta(minutes=30)
+SLOT_GRACE = timedelta(minutes=1)
 SLOTS = (3, 9, 15, 21)
 
 
@@ -42,7 +44,8 @@ def first_boot_of_latest_boot_day():
             conditions += f" and TimeCreated[@SystemTime >= '{stamp}']"
         query = f"*[System[{conditions}] and EventData[Data[@Name='BootType']='0' or Data[@Name='BootType']='1']]"
         raw = subprocess.check_output(["wevtutil.exe", "qe", "System", "/q:" + query,
-                                       "/rd:" + ("false" if start else "true"), "/c:1", "/f:xml", "/e:Events"])
+                                       "/rd:" + ("false" if start else "true"), "/c:1", "/f:xml", "/e:Events"],
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stderr=sys.stderr)
         node = ET.fromstring(raw).find(".//{*}TimeCreated")
         return datetime.fromisoformat(node.attrib["SystemTime"]).astimezone(TAIPEI) if node is not None else None
 
@@ -77,21 +80,29 @@ def run_scheduled(mode, synchronize, *, path=None, clock=None, boot_lookup=first
         with locked_state(path, clock()) as db:
             now = clock()
             checked, day, synced = db.execute("SELECT checked_at, boot_day, synced_at FROM schedule WHERE id=1").fetchone()
+            last = datetime.fromisoformat(synced) if synced else None
             due = catchup_due(boot, datetime.fromisoformat(checked), day)
             if mode == "startup" and due is None:
+                print("No missed slot requiring startup backup.")
                 return
             if due and now < due:
                 # A delayed calendar trigger can fire before the logon task. Leave
                 # the missed slot pending and release the lock before waiting.
                 if mode != "startup":
                     return
+                wake_at = due
+            elif mode == "regular" and last and now < last + COOLDOWN <= now + SLOT_GRACE:
+                # The previous download may have finished seconds after the slot.
+                # Wait outside SQLite and recheck so the next slot still runs.
+                wake_at = last + COOLDOWN
             else:
-                last = datetime.fromisoformat(synced) if synced else None
                 if not recently_published(last, now):
                     last = synchronize()
+                else:
+                    print(f"Using the feed published at {last.isoformat()} (within six hours).")
                 if due:
                     day = boot.astimezone(TAIPEI).date().isoformat()
                 db.execute("UPDATE schedule SET checked_at=?, boot_day=?, synced_at=? WHERE id=1",
                            (clock().isoformat(), day, last.isoformat()))
                 return
-        wait(max(0, (due - clock()).total_seconds()))
+        wait(max(0, (wake_at - clock()).total_seconds()))

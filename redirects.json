@@ -1,0 +1,8 @@
+[
+  {
+    "from": "/feeds/official-jobs.xml",
+    "to": "https://raw.githubusercontent.com/goldshoot0720protonmail/JobSeeking/job-feed/jobs.xml",
+    "status": 200,
+    "assets": true
+  }
+]
