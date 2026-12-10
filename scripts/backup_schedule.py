@@ -13,23 +13,21 @@ from publish_feed import COOLDOWN, recently_published
 TAIPEI = timezone(timedelta(hours=8))
 BOOT_DELAY = timedelta(minutes=30)
 SLOT_GRACE = timedelta(minutes=1)
-SLOTS = (3, 9, 15, 21)
+FIRST_SLOT = datetime(2026, 12, 11, 13, 15, tzinfo=TAIPEI)
 
 
 def latest_slot(moment):
-    local = moment.astimezone(TAIPEI)
-    for hour in reversed(SLOTS):
-        slot = local.replace(hour=hour, minute=15, second=0, microsecond=0)
-        if slot <= local:
-            return slot
-    return local.replace(hour=SLOTS[-1], minute=15, second=0, microsecond=0) - timedelta(days=1)
+    if moment < FIRST_SLOT:
+        return None
+    return FIRST_SLOT + ((moment - FIRST_SLOT) // COOLDOWN) * COOLDOWN
 
 
 def catchup_due(first_boot, checked_at, handled_day):
     if first_boot is None:
         return None
     boot = first_boot.astimezone(TAIPEI)
-    if boot.date().isoformat() == handled_day or latest_slot(boot) <= checked_at:
+    slot = latest_slot(boot)
+    if slot is None or boot.date().isoformat() == handled_day or slot <= checked_at:
         return None
     return boot + BOOT_DELAY
 
@@ -73,6 +71,9 @@ def run_scheduled(mode, synchronize, *, path=None, clock=None, boot_lookup=first
     if mode == "initialize":
         with locked_state(path, clock()):
             return
+    if clock() < FIRST_SLOT:
+        print(f"Waiting for the first Windows slot at {FIRST_SLOT.isoformat()}.")
+        return
     boot = boot_lookup()
     if mode == "startup" and boot is None:
         raise RuntimeError("Windows boot event unavailable")
@@ -106,3 +107,9 @@ def run_scheduled(mode, synchronize, *, path=None, clock=None, boot_lookup=first
                            (clock().isoformat(), day, last.isoformat()))
                 return
         wait(max(0, (wake_at - clock()).total_seconds()))
+
+
+if __name__ == "__main__":
+    # The task installer uses the same four daily boundaries as missed-slot detection.
+    for offset in range(4):
+        print((FIRST_SLOT + offset * COOLDOWN).isoformat())

@@ -30,5 +30,11 @@ function Register-BackupTask($name, $mode, $triggers, $limit) {
 # actual boot event, so a late sign-in does not start another 30-minute wait.
 $login = New-ScheduledTaskTrigger -AtLogOn -User $account
 Register-BackupTask 'JobSeeking-OfficialFeed-StartupBackup' 'startup' $login 40
-$slots = @('03:15','09:15','15:15','21:15') | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+$boundaries = & $python -B (Join-Path $PSScriptRoot 'backup_schedule.py')
+if ($LASTEXITCODE -ne 0 -or $boundaries.Count -ne 4) { throw 'Could not read the four daily slots.' }
+$slots = foreach ($boundary in $boundaries) {
+    $slot = New-ScheduledTaskTrigger -Daily -At ([DateTimeOffset]::Parse($boundary).LocalDateTime)
+    $slot.StartBoundary = $boundary
+    $slot
+}
 Register-BackupTask 'JobSeeking-OfficialFeed-Backup' 'regular' $slots 5
