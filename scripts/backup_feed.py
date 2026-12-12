@@ -1,4 +1,4 @@
-"""Windows backup for the JobSeeking feed, run as the signed-in user."""
+"""Local backup for the JobSeeking feed, run as the signed-in user."""
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
@@ -31,7 +31,7 @@ def synchronize(git, *, dry_run=False):
         publish(path)
         run("add", "--", "jobs.xml")
         run("-c", "user.name=JobSeeking Backup", "-c", "user.email=jobseeking-backup@users.noreply.github.com",
-            "commit", "--quiet", "-m", "Publish verified vacancies from the backup sync")
+            "commit", "--quiet", "-m", "[skip ci] Publish verified vacancies from the backup sync")
         # Ordinary fast-forward push keeps a concurrent successful cloud update intact.
         push_options = ["--dry-run"] if dry_run else []
         run("push", *push_options, "origin", "HEAD:refs/heads/job-feed")
