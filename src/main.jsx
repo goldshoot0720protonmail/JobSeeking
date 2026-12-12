@@ -2,7 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {
     ArrowDownWideNarrow, ArrowUp, Bookmark, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
-    CircleHelp, Info, LayoutGrid, List, RefreshCw, RotateCcw, Search, SearchX, SlidersHorizontal
+    CircleHelp, CirclePlay, Download, Info, LayoutGrid, List, RefreshCw, RotateCcw, Search, SearchX, SlidersHorizontal
 } from "lucide-react";
 import {BureauNotices, JobDetail, JobRow, Modal, Overview, Select, TextFilter} from "./components.jsx";
 import {day,defaults,unknown} from "./model.js";
@@ -49,12 +49,68 @@ function SiteHeader({page,overviewUrl,onSources,savedCount}){
     </header>;
 }
 
+const tourChapters=[
+    [0,"開場","以「資訊」為例，從專長開始找公部門工作。"],
+    [6,"條件搜尋","選好機關和地點，在條件資格輸入「資訊」，再點「搜尋職缺」。"],
+    [14,"公告篩選","切換到「報名中」，依收件截止日或正取名額排序。"],
+    [22,"職缺詳情","開啟職缺，確認名額、資格、工作項目和報名方式，並查看原始公告。"],
+    [30,"我的收藏","點書籤儲存職缺，之後用同一個瀏覽器開啟「我的收藏」回看。"],
+    [38,"各科徵才紀錄","切換統計期間，再點科別的筆數，查看符合條件的公告。"],
+    [46,"衛生局徵才訊息","輸入科別或職稱，切換公告類別，查詢面試或錄取資訊。"],
+    [54,"片尾","掃描 QR Code 開啟職缺索引。職缺及報名資訊以徵才機關公告為準。"]
+];
+
+function Tour({close}){
+    const video=useRef(null);
+    const [failed,setFailed]=useState(false);
+    useEffect(()=>{
+        const player=video.current;
+        return ()=>player.pause();
+    },[]);
+    function jump(seconds){
+        const player=video.current;
+        player.currentTime=seconds;
+        player.focus();
+        player.scrollIntoView({block:"nearest"});
+        player.play().catch(()=>{ /* The native play button remains available. */ });
+    }
+    return <Modal title="職缺索引｜60 秒導覽" close={close}>
+        <video className="tour-player" ref={video} width="1280" height="720" controls playsInline
+            aria-label="公部門職缺查詢操作示範" aria-details="tour-text"
+            poster="/media/tour.jpg" preload="metadata" src="/media/tour.mp4" onError={()=>setFailed(true)}>
+            <track kind="captions" srcLang="zh-Hant" label="繁體中文" src="/media/tour.zh-Hant.vtt"/>
+        </video>
+        {failed && <p role="alert">無法播放影片，請查看下方文字導覽或下載影片。</p>}
+        <div className="tour-info">
+            <details id="tour-text" open={failed || undefined}>
+                <summary>章節與文字導覽</summary>
+                <p>影片以配樂和點擊聲搭配畫面示範，沒有旁白。</p>
+                <ol>
+                    {tourChapters.map(([seconds,label,description])=><li key={seconds}>
+                        <button type="button" disabled={failed} onClick={()=>jump(seconds)}>
+                            <span>0:{String(seconds).padStart(2,"0")}</span>{label}
+                        </button>
+                        <div>{description}</div>
+                    </li>)}
+                </ol>
+            </details>
+            <a href="/media/tour.mp4" download="網頁宣傳影片60秒.mp4"><Download size={16}/>下載 MP4</a>
+        </div>
+    </Modal>;
+}
+
 function Intro({asOf,lastSyncedAt,syncStatus,retry}){
+    const [tour,setTour]=useState(false);
     const synced=lastSyncedAt && syncTime(lastSyncedAt);
     const syncedToday=synced?.startsWith(day(asOf));
     return <div className="intro">
         <div className="shell">
-            <h1>公部門職缺查詢</h1>
+            <div className="intro-heading">
+                <h1>公部門職缺查詢</h1>
+                {location.protocol!=="file:" && <button type="button" className="tour-trigger"
+                    aria-haspopup="dialog" onClick={()=>setTour(true)}><CirclePlay size={19}/>60 秒導覽</button>}
+            </div>
+            {tour && <Tour close={()=>setTour(false)}/>}
             <div className="sync-period">
                 <span><CalendarDays/>資料截至 <time dateTime={asOf}>{day(asOf)}</time></span>
                 <span title="職缺最近同步成功（臺灣時間）">

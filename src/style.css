@@ -93,6 +93,12 @@ button, a, input, select, .jobs li {
 }
 .intro::after { content: ""; position: absolute; inset: auto 0 0; height: var(--overlap); background: linear-gradient(180deg,#d6e8fcaa, #e5f0ff) }
 .intro .shell { min-height: clamp(165px, 11.8vw, 210px); position: relative; display: flex; flex-direction: column; justify-content: center; align-items: start; padding-block: 22px 29px }
+.intro-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px }
+.tour-trigger {
+  color: var(--blue-dark); background: #ffffffeb; border: 1px solid #afc9f5;
+  min-height: 40px; padding-inline: 14px; border-radius: 22px; font-weight: 600; font-size: .92rem;
+}
+.tour-trigger:hover { border-color: var(--blue); color: var(--blue); background: white }
 .intro h1 { font-size: clamp(2rem, 1.5rem + 1.15vw, 2.65rem); line-height: 1.35; font-weight: 750; letter-spacing: .025em; color: #112f58 }
 .sync-period { margin-top: 13px; color: #4c6482; font-size: .9rem; display: flex; align-items: center; gap: 16px }
 .sync-period svg { height: 16px; width: 16px; color: #4a6990 }
@@ -379,6 +385,32 @@ dialog p { line-height: 1.8; font-size: .96rem; color: var(--text); margin-top: 
 .source-links { margin-top: 18px; display: grid; gap: 7px }
 .source-links a { width: fit-content; min-height: 28px }
 body:has(dialog[open]) { overflow: hidden }
+dialog:has(.tour-player) {
+  width: min(960px,calc(100% - 24px),max(500px,138dvh)); padding: 10px clamp(12px,2vw,22px) 8px;
+  max-height: calc(100dvh - 24px); overscroll-behavior: contain; scroll-padding-top: 62px;
+}
+dialog:has(.tour-player) .dialog-head {
+  position: sticky; top: -10px; z-index: 1; background: white; padding-block: 10px;
+  margin-block: -10px;
+}
+.tour-player {
+  display: block; width: 100%; height: auto; max-height: calc(100dvh - 160px); margin-block: 10px;
+  border-radius: 10px; background: #081b35;
+}
+.tour-info { position: relative; font-size: .93rem; color: var(--text) }
+.tour-info summary, .tour-info a { line-height: 44px; color: var(--blue-dark); font-weight: 600 }
+.tour-info summary { width: fit-content; max-width: calc(100% - 100px) }
+.tour-info a { display: inline-flex; align-items: center; gap: 6px; position: absolute; top: 0; right: 0 }
+.tour-info ol { list-style: none; padding: 0; margin: 0 0 12px }
+.tour-info p { margin: 0 0 8px; font-size: inherit }
+.tour-info li { border-top: 1px solid var(--line); padding-block: 6px 10px }
+.tour-info button { min-height: 40px; gap: 12px; font-weight: 650 }
+.tour-info button:not(:disabled) { color: var(--blue-dark) }
+.tour-info button:not(:disabled):hover { text-decoration: underline; text-underline-offset: .2em }
+@media (min-width: 741px) {
+  .tour-info li { display: grid; grid-template-columns: 190px 1fr; align-items: center; padding-block: 4px }
+  .tour-info button { justify-self: start }
+}
 
 /* Adaptive layout */
 @media (min-width: 1640px) {
@@ -455,6 +487,11 @@ body:has(dialog[open]) { overflow: hidden }
   .main-nav a { min-height: 45px; padding-inline: 3px }
   .intro { --overlap: 38px }
   .intro .shell { min-height: 145px; padding: 22px 0 }
+  .intro-heading { column-gap: 12px }
+  .tour-trigger { padding-inline: 10px; gap: 5px; font-size: .82rem }
+  .tour-trigger svg { width: 17px }
+  dialog:has(.tour-player) .dialog-head h2 { font-size: 1.08rem }
+  .tour-info { font-size: .86rem }
   .intro::before {
     background-size: 1010px auto; background-position: 53% calc(100% + 8px);
     mask-image: linear-gradient(90deg,transparent 26%,black 54%);
