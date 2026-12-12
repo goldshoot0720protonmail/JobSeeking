@@ -1,6 +1,8 @@
 {
   "name": "jobseeking",
   "main": "scripts/official_feed_worker.js",
+  "triggers": {"crons":["*/2 * * * *"]},
+  "version_metadata": { "binding": "VERSION" },
   "placement": { "region": "gcp:asia-east1" },
   "compatibility_date": "2026-12-10",
   "build": { "command": "npm run build" },
