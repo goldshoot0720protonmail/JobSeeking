@@ -13,20 +13,25 @@ async function readFeed(url) {
     return feed;
 }
 
-export async function latestFeed(read=readFeed) {
+function feedReport(feed) {
+    return {asOf:feed.date,lastSyncedAt:feed.publishedAt};
+}
+
+export async function latestFeed(read=readFeed,current) {
     let primary;
     try {
         primary=await read("/feeds/official-jobs.xml");
         // Local development reads the original XML without a publication stamp.
-        if(!primary.publishedAt || Date.now()-Date.parse(primary.publishedAt)<6*interval) return primary;
+        if(!primary.publishedAt) return primary;
+        // 備援可能先於主站更新，不能只依主站發布時間判斷。
+        if(Date.now()-Date.parse(primary.publishedAt)<6*interval && !isNewerReport(current,feedReport(primary))) return primary;
     } catch {
         // A missing or invalid primary snapshot can still be served from KV.
     }
     try {
         const backup=await read(backupUrl);
         if(!backup.publishedAt) throw Error("備援清單缺少同步時間");
-        if(!primary || isNewerReport({asOf:backup.date,lastSyncedAt:backup.publishedAt},
-            {asOf:primary.date,lastSyncedAt:primary.publishedAt})) return backup;
+        if(!primary || isNewerReport(feedReport(backup),feedReport(primary))) return backup;
     } catch(error) {
         if(!primary) throw error;
     }
@@ -34,10 +39,14 @@ export async function latestFeed(read=readFeed) {
 }
 const divisions=/健康促進科|疾病管制科|食品管理暨檢驗科|醫事管理科|長期照護科|心理健康科|藥政管理暨稽查科|綜合企劃科|人事室|會計室|秘書室|政風室|新屋區衛生所/gu;
 
+function validDate(date){
+    return typeof date==="string" && /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
+        new Date(date).toISOString().slice(0,10)===date;
+}
 function dateFromROC(text){
     if(!/^\d{7}$/.test(text)) throw Error("來源日期格式異常");
     const date=String(Number(text.slice(0,3))+1911)+"-"+text.slice(3,5)+"-"+text.slice(5);
-    if(new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date) throw Error("無效的來源日期");
+    if(!validDate(date)) throw Error("無效的來源日期");
     return date;
 }
 function workId(url){
@@ -66,7 +75,7 @@ export function periodStart(asOf,period){
 export function parseFeed(xml){
     const document=new DOMParser().parseFromString(xml,"application/xml");
     const root=document.documentElement;
-    if(root.nodeName!=="ROOT") throw Error("來源未回傳職缺清單");
+    if(root.nodeName!=="ROOT" || document.querySelector("parsererror")) throw Error("來源未回傳完整職缺清單");
     const date=dateFromROC(root.querySelector("ANNOUNCE_DATE")?.textContent.trim()||"");
     const rows=[];
     const ids=new Set();
@@ -90,8 +99,8 @@ export function parseFeed(xml){
 }
 // 資料日優先，同一天只接受更新的驗證時間。畫面和快取使用相同判斷。
 export function isNewerReport(next,previous) {
-    if(!next || !Number.isFinite(Date.parse(next.lastSyncedAt)) || !Number.isFinite(Date.parse(next.asOf))) return false;
-    if(!previous || !Number.isFinite(Date.parse(previous.asOf))) return true;
+    if(!next || typeof next.lastSyncedAt!=="string" || !Number.isFinite(Date.parse(next.lastSyncedAt)) || !validDate(next.asOf)) return false;
+    if(!validDate(previous?.asOf)) return true;
     if(next.asOf!==previous.asOf) return next.asOf>previous.asOf;
     const last = Date.parse(previous.lastSyncedAt);
     return !Number.isFinite(last) || Date.parse(next.lastSyncedAt)>last;
@@ -122,39 +131,4 @@ export function mergeFeed(previous,feed,completedAt){
     }
     const ranges=previous.report.ranges.map(([key,label,,hash])=>[key,label,periodStart(feed.date,key),hash]);
     return {jobs:[...jobs.values()],report:{...previous.report,asOf:feed.date,ranges,lastSyncedAt:completedAt}};
-}
-
-function openCache(){
-    return new Promise((resolve,reject)=>{
-        const request=indexedDB.open("jobseeking-official-feed",1);
-        request.onupgradeneeded=()=>request.result.createObjectStore("snapshots");
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-    });
-}
-export async function savedSnapshot(){
-    const db=await openCache();
-    try{
-        return await new Promise((resolve,reject)=>{
-            const request=db.transaction("snapshots").objectStore("snapshots").get(__CATALOG_VERSION__);
-            request.onsuccess=()=>resolve(request.result);
-            request.onerror=()=>reject(request.error);
-        });
-    }finally{db.close();}
-}
-export async function saveSnapshot(snapshot){
-    const db=await openCache();
-    try{
-        await new Promise((resolve,reject)=>{
-            const tx=db.transaction("snapshots","readwrite");
-            const store=tx.objectStore("snapshots");
-            const request=store.get(__CATALOG_VERSION__);
-            request.onsuccess=()=>{
-                const last=request.result?.report;
-                if(isNewerReport(snapshot.report,last)) store.put(snapshot,__CATALOG_VERSION__);
-            };
-            tx.oncomplete=resolve;
-            tx.onabort=()=>reject(tx.error);
-        });
-    }finally{db.close();}
 }

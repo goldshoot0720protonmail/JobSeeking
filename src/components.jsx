@@ -1,4 +1,4 @@
-import React, {useEffect,useMemo,useRef,useState} from "react";
+import React, {useEffect,useMemo,useRef} from "react";
 import {
     ArrowLeft, Bookmark, Brain, Building2, CalendarDays, ChevronDown, ChartColumn, ClipboardList,
     ExternalLink, FileText, FlaskConical, HeartPulse, Hospital, Landmark, MapPin, Network,
@@ -137,7 +137,7 @@ export function JobRow({job,filters,saved,onSave}) {
     const location=job.locations.length>1?(filters.area||job.locations[0])+"等地":job.area;
     const quotaLabel=filters.dept && filters.dept!==unknown?"本科正取":"正取名額";
     return <li>
-        <a className="job-row" href={"#job="+job.id}>
+        <a className="job-row" id={"job-row-"+job.id} href={"#job="+job.id}>
             <AgencyIcon job={job} division={division}/>
             <div className="job-info">
                 <div className="job-title">
@@ -160,8 +160,21 @@ export function JobRow({job,filters,saved,onSave}) {
     </li>;
 }
 const bureauNotices="https://dph.tycg.gov.tw/News.aspx?n=4221&sms=10123&page=1&PageSize=20";
-export function BureauNotices({jobs}) {
-    const [phase,setPhase]=useState("全部"),[query,setQuery]=useState(""),[page,setPage]=useState(1);
+const directory=notices.map(notice=>{
+    const rosters=noticeRosters(notice.id);
+    const files=notice.files||[];
+    return {...notice,rosters,files:files.filter(f=>!rosters.some(item=>item.sourceUrl===f.url)),
+        searchKey:normalize([notice.title,notice.publisher,...files.map(f=>f.name)].join(" "))};
+});
+export function BureauNotices({jobs,filters,setFilters}) {
+    const {phase,query,page}=filters;
+    function update(values){
+        setFilters({...filters,page:1,...values});
+    }
+    function paginate(page){
+        update({page});
+        window.scrollTo(0,0);
+    }
     const linked=useMemo(()=>{
         const map=new Map();
         for(const j of jobs) {
@@ -174,23 +187,24 @@ export function BureauNotices({jobs}) {
         }
         return map;
     },[jobs]);
-    const filtered=notices.filter(n=>(phase==="全部"||n.phase===phase)&&normalize(n.title+" "+n.publisher+" "+(n.files||[]).map(f=>f.name).join(" ")).includes(normalize(query.trim())));
+    const term=normalize(query.trim());
+    const filtered=directory.filter(n=>(phase==="全部"||n.phase===phase)&&n.searchKey.includes(term));
     const pages=Math.max(1,Math.ceil(filtered.length/25));
     return <section className="official-directory shell"><a className="back" href="#list"><ArrowLeft size={17}/>返回職缺列表</a><h1>桃園市政府衛生局徵才訊息</h1>
         <p>已收錄 {notices.length} 則官方公告。可依職稱、科別或附件名稱查詢。 <a href={bureauNotices} target="_blank" rel="noreferrer">查看衛生局完整公告 <ExternalLink size={15}/></a></p>
         <search className="directory-filters">
-            <div className="input-wrap field-control"><Search size={18}/><input aria-label="搜尋官方公告" type="search" name="notice" value={query} placeholder="搜尋科別、職稱或附件" onChange={e=>{setQuery(e.target.value);setPage(1);}}/></div>
-            <div className="select-wrap"><select name="phase" aria-label="公告類別" value={phase} onChange={e=>{setPhase(e.target.value);setPage(1);}}>{["全部","徵才","面試","錄取","其他"].map(p=><option key={p}>{p}</option>)}</select><ChevronDown size={16}/></div>
+            <div className="input-wrap field-control"><Search size={18}/><input aria-label="搜尋官方公告" type="search" name="notice" value={query} placeholder="搜尋科別、職稱或附件" onChange={e=>update({query:e.target.value})}/></div>
+            <div className="select-wrap"><select name="phase" aria-label="公告類別" value={phase} onChange={e=>update({phase:e.target.value})}>{["全部","徵才","面試","錄取","其他"].map(p=><option key={p}>{p}</option>)}</select><ChevronDown size={16}/></div>
         </search>
         <p role="status">{filtered.length} 則公告</p>
         <ul className="official-list" role="list">{filtered.slice((page-1)*25,page*25).map(n=><li key={n.id}>
             <small>{day(n.date)} · {n.phase} · 發布單位 {n.publisher}</small>
             {n.unavailable?<><strong>{n.title}</strong><p>{n.unavailable}</p></>:<a href={n.url} target="_blank" rel="noreferrer">{n.title}</a>}
-            {noticeRosters(n.id).map(item=><LocalRosterLink key={item.file} item={item}/>)}
-            {n.files?.filter(f=>!noticeRosters(n.id).some(item=>item.sourceUrl===f.url)).map(f=><a key={f.url} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
-            {linked.get(n.url)?.map(j=><a key={j.id} href={"#job="+j.id}>職缺詳情 · {j.title}{j.label&&" · "+j.label}</a>)}
+            {n.rosters.map(item=><LocalRosterLink key={item.file} item={item}/>)}
+            {n.files.map(f=><a key={f.url} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
+            {linked.get(n.url)?.map(j=><a key={j.id} id={"notice-"+n.id+"-"+j.id} href={"#job="+j.id}>職缺詳情 · {j.title}{j.label&&" · "+j.label}</a>)}
         </li>)}</ul>
-        {pages>1&&<nav className="pager" aria-label="官方公告分頁"><button disabled={page===1} onClick={()=>{setPage(page-1);window.scrollTo(0,0);}}>上一頁</button><span>{page} / {pages}</span><button disabled={page===pages} onClick={()=>{setPage(page+1);window.scrollTo(0,0);}}>下一頁</button></nav>}
+        {pages>1&&<nav className="pager" aria-label="官方公告分頁"><button disabled={page===1} onClick={()=>paginate(page-1)}>上一頁</button><span>{page} / {pages}</span><button disabled={page===pages} onClick={()=>paginate(page+1)}>下一頁</button></nav>}
     </section>;
 }
 function BureauTimeline({job}) {
@@ -233,15 +247,18 @@ function BureauTimeline({job}) {
         </section>})}
     </section>;
 }
-export function JobDetail({job,q,saved,onSave,fromSaved}) {
-    if(!job)return <section className="shell" id="detail"><a className="back" href="#list"><ArrowLeft size={17}/>返回職缺列表</a><h1>找不到這筆職缺</h1></section>;
+const returnLinks={saved:["#saved","我的收藏"],notices:["#official-notices","衛生局徵才訊息"],list:["#list","職缺列表"]};
+export function JobDetail({job,q,saved,onSave,from}) {
+    const [href,label]=returnLinks[from]||returnLinks.list;
+    const back=<a className="back" href={href}><ArrowLeft size={17}/>返回{label}</a>;
+    if(!job)return <section className="shell" id="detail">{back}<h1>找不到這筆職缺</h1></section>;
     const multi=job.units.length>1;
     const divisionsText=Object.entries(job.departments||{}).map(([u,n])=>multi && n!=null?u+"（正取 "+n+" 人）":u).join("、");
     const facts=[[multi?"全公告正取名額":"正取名額",job.quota==null?"未載明":job.quota+" 人"],["候補名額",job.reserve?job.reserve+(job.reserveLimit?" 人以內":" 人"):"未載明"],
         ["收件截止",day(job.end)],["科別",job.org===bureau?divisionsText||unknown:""],["有效期間起日",job.start?day(job.start):"自公告日起"],
         ["工作地點",job.area],["人員區分",job.kind],["職系",job.series],["職務列等",job.grade],["性別",job.gender]];
     const sections=[["條件資格",job.qual || "詳見原始公告。"],["工作項目",job.duties],["工作地址",job.addr],["錄取及聘用條件",job.terms],["報名與聯絡方式",job.contact],["聯絡信箱",job.email]];
-    return <section className="shell" id="detail"><a className="back" href={fromSaved?"#saved":"#list"}><ArrowLeft size={17}/>{fromSaved?"返回我的收藏":"返回職缺列表"}</a>
+    return <section className="shell" id="detail">{back}
         <article className="detail-card"><header className="detail-top">
         <SaveButton job={job} saved={saved} onSave={onSave}/>
         <div className="org-line"><Badge job={job}/>{job.org}</div><h1>{job.title}</h1>{job.label && <p>{job.label}</p>}</header>

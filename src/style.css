@@ -97,7 +97,9 @@ button, a, input, select, .jobs li {
 .sync-period { margin-top: 13px; color: #4c6482; font-size: .9rem; display: flex; align-items: center; gap: 16px }
 .sync-period svg { height: 16px; width: 16px; color: #4a6990 }
 .sync-period span + span::before { content: ""; height: 14px; border-left: 1px solid #bacde6; margin-right: 9px }
-.intro small { position: absolute; bottom: 9px; font-size: .8rem; color: #455f83 }
+.sync-feedback { position: absolute; bottom: 3px; height: 32px; display: flex; align-items: center; font-size: .8rem; color: #455f83 }
+.sync-feedback button { min-width: 44px; min-height: 32px; color: var(--blue-dark); font-weight: 650; text-decoration: underline; text-underline-offset: .2em }
+.sync-feedback button:hover { color: var(--ink) }
 
 /* Search */
 .filters, .unit-overview, .jobs li, .detail-card, .empty, .official-list {
@@ -462,7 +464,7 @@ body:has(dialog[open]) { overflow: hidden }
   .sync-period span { gap: 5px }
   .sync-period svg { height: 14px; width: 14px }
   .sync-period span + span::before { display: none }
-  .intro small { font-size: .74rem; bottom: 3px }
+  .sync-feedback { font-size: .78rem; bottom: 0 }
   .filters { padding: 0; border-radius: 12px }
   .filter-toggle { display: flex; width: 100%; min-height: 54px; padding-inline: 14px; gap: 8px; font-weight: 650; font-size: .95rem }
   .filter-toggle > svg:first-child { color: var(--blue) }
