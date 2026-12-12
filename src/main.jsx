@@ -60,6 +60,11 @@ const tourChapters=[
     [54,"片尾","掃描 QR Code 開啟職缺索引。職缺及報名資訊以徵才機關公告為準。"]
 ];
 
+const tourFile="/media/tour.mp4";
+// The Workers static route returns the whole file for Range requests, so Chrome cannot seek.
+const tourStream=location.hostname==="jobseeking.goldshoot0720-179.workers.dev"
+    ? "https://job-seeking-three-puce.vercel.app"+tourFile : tourFile;
+
 function Tour({close}){
     const video=useRef(null);
     const [failed,setFailed]=useState(false);
@@ -77,7 +82,7 @@ function Tour({close}){
     return <Modal title="職缺索引｜60 秒導覽" close={close}>
         <video className="tour-player" ref={video} width="1280" height="720" controls playsInline
             aria-label="公部門職缺查詢操作示範" aria-details="tour-text"
-            poster="/media/tour.jpg" preload="metadata" src="/media/tour.mp4" onError={()=>setFailed(true)}>
+            poster="/media/tour.jpg" preload="metadata" crossOrigin="anonymous" src={tourStream} onError={()=>setFailed(true)}>
             <track kind="captions" srcLang="zh-Hant" label="繁體中文" src="/media/tour.zh-Hant.vtt"/>
         </video>
         {failed && <p role="alert">無法播放影片，請查看下方文字導覽或下載影片。</p>}
@@ -94,7 +99,7 @@ function Tour({close}){
                     </li>)}
                 </ol>
             </details>
-            <a href="/media/tour.mp4" download="網頁宣傳影片60秒.mp4"><Download size={16}/>下載 MP4</a>
+            <a href={tourFile} download="網頁宣傳影片60秒.mp4"><Download size={16}/>下載 MP4</a>
         </div>
     </Modal>;
 }
