@@ -13,6 +13,7 @@ REMOTES = {
     "sync": "https://github.com/subser111t/JobSeeking.git",
 }
 MAIN = "refs/heads/main"
+PENDING = "refs/jobseeking/pending"
 
 
 def git(*args, index=None, data=None):
@@ -81,8 +82,45 @@ def check_branch():
             raise RuntimeError(f"有 Git 操作進行中，請先核對 {marker}。")
 
 
+def pending_commits():
+    lines = value("for-each-ref", "--format=%(refname) %(objectname)", PENDING).splitlines()
+    return {ref.rsplit("/", 1)[-1]: sha for ref, sha in map(str.split, lines)}
+
+
+def push_commits(commits, bases):
+    for name, sha in commits.items():
+        if sha != bases[name]:
+            print(f"準備推送 {name}/main  {sha}", flush=True)
+            git("push", "--dry-run", name, f"{sha}:{MAIN}")
+    for name, sha in commits.items():
+        if sha != bases[name]:
+            git("push", name, f"{sha}:{MAIN}")
+        if remote_tip(name) != sha:
+            raise RuntimeError(f"{name}/main 最新提交與 {sha} 不符，請核對。")
+        print(f"已核對 {name}/main  {sha}", flush=True)
+    deletes = "".join(f"delete {PENDING}/{name} {sha}\n" for name, sha in commits.items())
+    git("update-ref", "--stdin", data=deletes.encode())
+
+
+def resume():
+    check_branch()
+    commits = pending_commits()
+    if not commits:
+        print("沒有待補推的提交。")
+        return
+    if commits.keys() != REMOTES.keys() or commits["origin"] != value("rev-parse", "HEAD"):
+        raise RuntimeError("本機分支與待補推的提交不符，請核對。")
+    bases = {name: fetch_base(name, url) for name, url in REMOTES.items()}
+    for name, sha in commits.items():
+        if bases[name] != sha and value("show", "-s", "--format=%P", sha) != bases[name]:
+            raise RuntimeError(f"{name}/main 已變動，請重新核對，未補推。")
+    push_commits(commits, bases)
+
+
 def publish(message, paths, dry_run=False):
     check_branch()
+    if pending_commits():
+        raise RuntimeError("上次推送未完成，請先核對並用 --resume 補推。")
     head = value("rev-parse", "HEAD")
     staged = value("write-tree")
     names = git("diff", "--no-renames", "--name-only", "-z", head, staged).split(b"\0")[:-1]
@@ -116,36 +154,44 @@ def publish(message, paths, dry_run=False):
     check_branch()
     if value("rev-parse", "HEAD") != head or value("write-tree") != staged:
         raise RuntimeError("驗證期間本機提交或暫存內容已改變。")
+    # Avoid Git's generated account@hostname identity on unconfigured machines.
+    identity = []
+    if not value("config", "--default", "", "--get", "user.email"):
+        identity = ["-c", "user.name=Codex", "-c", "user.email=codex@users.noreply.github.com"]
     # Freeze the validated index even if a different task stages a file during commit.
     with TemporaryDirectory(prefix="JobSeeking-index-") as tmp:
         index = Path(tmp) / "index"
         git("read-tree", staged, index=index)
-        git("commit", "-m", message, index=index)
+        git(*identity, "commit", "-m", message, index=index)
     primary = value("rev-parse", "HEAD")
     if value("rev-parse", primary + "^{tree}") != staged or value("show", "-s", "--format=%P", primary) != head:
         raise RuntimeError("本機提交與驗證版本不同，已停止推送。")
     mirror = bases["sync"]
     if second != value("rev-parse", mirror + "^{tree}"):
-        mirror = value("commit-tree", second, "-p", mirror, "-m", message)
+        mirror = value(*identity, "commit-tree", second, "-p", mirror, "-m", message)
     commits = {"origin": primary, "sync": mirror}
-    for name, sha in commits.items():
-        print(f"準備推送 {name}/main  {sha}", flush=True)
-        git("push", "--dry-run", name, f"{sha}:{MAIN}")
-    for name, sha in commits.items():
-        if sha != bases[name]:
-            git("push", name, f"{sha}:{MAIN}")
-        if remote_tip(name) != sha:
-            raise RuntimeError(f"{name}/main 最新提交與 {sha} 不符，請核對。")
-        print(f"已核對 {name}/main  {sha}", flush=True)
+    # Keep both validated commits reachable until both remote tips are confirmed.
+    creates = "".join(f"create {PENDING}/{name} {sha}\n" for name, sha in commits.items())
+    git("update-ref", "--stdin", data=creates.encode())
+    push_commits(commits, bases)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-m", "--message", required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("-m", "--message")
+    action.add_argument("--resume", action="store_true", help="Retry the last verified pair of commits.")
     parser.add_argument("--dry-run", action="store_true", help="Validate without committing or pushing.")
-    parser.add_argument("paths", nargs="+", help="Exact repository-relative paths staged for this change.")
+    parser.add_argument("paths", nargs="*", help="Exact repository-relative paths staged for this change.")
     args = parser.parse_args()
+    if args.resume and (args.paths or args.dry_run):
+        parser.error("--resume must be used alone")
+    if not args.resume and not args.paths:
+        parser.error("list the staged paths after --")
     try:
-        publish(args.message, args.paths, args.dry_run)
+        if args.resume:
+            resume()
+        else:
+            publish(args.message, args.paths, args.dry_run)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

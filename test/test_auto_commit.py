@@ -107,3 +107,41 @@ class AutoCommitTests(unittest.TestCase):
         self.validate.assert_not_called()
         self.assertEqual(task.remote_tip("origin"), self.primary)
         self.assertEqual(task.remote_tip("sync"), self.secondary)
+
+    def interrupt_sync(self):
+        real_git = task.git
+
+        def offline(*args, **options):
+            if args[:2] == ("push", "sync"):
+                raise subprocess.CalledProcessError(1, "git push sync")
+            return real_git(*args, **options)
+
+        with patch.object(task, "git", offline), self.assertRaises(subprocess.CalledProcessError):
+            task.publish("update", ["file.txt"])
+        self.assertEqual(task.remote_tip("origin"), task.value("rev-parse", "HEAD"))
+        self.assertEqual(task.remote_tip("sync"), self.secondary)
+
+    def test_resume_pushes_only_missing_commit_without_touching_new_work(self):
+        self.interrupt_sync()
+        pending = task.pending_commits()
+        self.stage("new.txt", "in progress")
+        with self.assertRaisesRegex(RuntimeError, "--resume"):
+            task.publish("other work", ["new.txt"])
+        with patch.object(task, "git", wraps=task.git) as calls:
+            task.resume()
+        pushes = [call.args for call in calls.call_args_list if call.args[0] == "push"]
+        self.assertEqual(len(pushes), 2)
+        self.assertTrue(all("sync" in args for args in pushes))
+        self.assertEqual(task.pending_commits(), {})
+        self.assertEqual(task.value("show", ":new.txt"), "in progress")
+        for name, sha in pending.items():
+            self.assertEqual(task.remote_tip(name), sha)
+
+    def test_resume_stops_if_the_other_repo_advanced(self):
+        self.interrupt_sync()
+        pending = task.pending_commits()
+        concurrent = self.seed_sync("another change", self.secondary)
+        with self.assertRaisesRegex(RuntimeError, "sync/main 已變動"):
+            task.resume()
+        self.assertEqual(task.remote_tip("sync"), concurrent)
+        self.assertEqual(task.pending_commits(), pending)
