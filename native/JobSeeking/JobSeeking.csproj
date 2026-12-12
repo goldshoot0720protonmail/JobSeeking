@@ -8,6 +8,8 @@
     <EmbeddedResource Include="../../名單/*.json" LogicalName="rosters.meta.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="../../名單/*.pdf" LogicalName="rosters.pdf.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="Assets/JobSeeking.ico" LogicalName="JobSeeking.ico" />
+    <EmbeddedResource Include="../../src/jobseeking-icon.png" LogicalName="Brand.png" />
+    <EmbeddedResource Include="Assets/Skyline.png" LogicalName="Skyline.png" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
   </ItemGroup>

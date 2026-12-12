@@ -18,7 +18,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             using var icon = typeof(App).Assembly.GetManifestResourceStream("JobSeeking.ico")!;
-            desktop.MainWindow = new Window { Title = "職缺索引", Width = 940, Height = 820,
+            desktop.MainWindow = new Window { Title = "職缺索引", Width = 1080, Height = 840,
                 MinWidth = 350, MinHeight = 440, Icon = new WindowIcon(icon), Content = new JobView() };
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime activity)

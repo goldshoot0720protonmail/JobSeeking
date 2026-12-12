@@ -11,6 +11,7 @@ internal sealed class Posting
     private readonly string agencyKey;
     private readonly string areaKey;
     private readonly string qualifications;
+    private string? work;
     public string Id { get; }
     public string Agency { get; }
     public string Date { get; }
@@ -38,9 +39,10 @@ internal sealed class Posting
     }
 
     public bool Qualifies(string[] terms) => terms.All(qualifications.Contains);
-    public bool Matches(string agency, string area, string department, string[] terms, bool? open) =>
+    private string Work => work ??= Catalog.Normalize($"{Text("title")} {Text("label")} {Text("duties")}");
+    public bool Matches(string agency, string area, string department, string[] terms, bool includeWork) =>
         agencyKey.Contains(agency) && areaKey.Contains(area) && InDepartment(department)
-        && (open is null || open == IsOpen) && Qualifies(terms);
+        && (includeWork ? terms.All(t => qualifications.Contains(t) || Work.Contains(t)) : Qualifies(terms));
 
     public string Text(string key) => row.TryGetProperty(key, out var value) ? value.ToString() : "";
     public string Selection(string key) => row.TryGetProperty("selection", out var stage) && stage.TryGetProperty(key, out var value) ? value.ToString() : "";
@@ -94,12 +96,15 @@ internal sealed class Catalog
     private IEnumerable<Posting> InPeriod(Period p) => jobs.Where(j =>
         string.CompareOrdinal(j.Date,p.Start) >= 0 && string.CompareOrdinal(j.Date,AsOf) <= 0);
 
-    public Posting[] Search(Period period, string agency, string area, string department, string query, bool? open, bool byQuota)
+    public Posting[] Bookmarks(SavedJobs saved) => jobs.Where(saved.Contains)
+        .OrderBy(j => j.Distance).ThenByDescending(j => j.Quota()).ToArray();
+
+    public Posting[] Search(Period period, string agency, string area, string department, string query, bool byQuota, bool includeWork)
     {
         var org = Normalize(agency).Trim();
         var place = Normalize(area).Trim();
         var terms = Terms(query);
-        return InPeriod(period).Where(j => j.Matches(org, place, department, terms, open))
+        return InPeriod(period).Where(j => j.Matches(org, place, department, terms, includeWork))
             .OrderBy(j => byQuota ? 0 : j.Distance)
             .ThenByDescending(j => j.Quota(department))
             .ThenByDescending(j => j.Date, StringComparer.Ordinal)
