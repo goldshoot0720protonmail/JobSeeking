@@ -31,3 +31,45 @@ test("官方逾時或回傳轉址時回報失敗，原有清單路徑仍交由�
     assert.equal(await original.json(), "/feeds/official-jobs.xml");
     assert.equal(request.mock.callCount(), 2);
 });
+
+test("獨立排程只在到期時寫入已驗證的完整快照，公開網址只讀", async t => {
+    const syncedAt="2026-12-12T08:20:52.645Z";
+    const time=Date.parse(syncedAt);
+    t.mock.method(Date,"now",()=>time);
+    const data=Uint8Array.from([31,139,8,0]);
+    const headers={"Content-Type":"application/gzip","X-Feed-Size":"4","X-Feed-Day":"1151212","X-Feed-Synced":syncedAt};
+    const download=t.mock.method(globalThis,"fetch",async()=>new Response(data,{headers}));
+    let saved;
+    const env={FEED:{
+        list:async()=>({keys:saved?[saved]:[]}),
+        get:async key=>saved?.key===key?saved.bytes:null,
+        put:async(key,bytes,{metadata})=>{saved={key,bytes,metadata};}
+    }};
+    const url="https://example.org/feeds/backup.xml";
+    assert.equal((await worker.fetch(new Request(url),env)).status,503);
+    assert.equal((await worker.fetch(new Request(url,{method:"POST"}),env)).status,405);
+    assert.equal(download.mock.callCount(),0);
+    await worker.scheduled({scheduledTime:time},env);
+    const original=saved;
+    assert.deepEqual(saved.metadata,{day:"1151212",syncedAt});
+    const response=await worker.fetch(new Request(url),env);
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()),data);
+    assert.equal(response.headers.get("Content-Encoding"),"gzip");
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"),"*");
+    const due=time+6*3600000;
+    await worker.scheduled({scheduledTime:due-1},env);
+    assert.equal(download.mock.callCount(),1);
+    for(const changes of [
+        {"X-Feed-Size":"40"}, {"X-Feed-Day":"1151211"}, {"X-Feed-Synced":syncedAt},
+        {"X-Feed-Synced":"bad"}, {"Content-Type":"text/html"}
+    ]){
+        download.mock.mockImplementation(async()=>new Response(data,{headers:{
+            ...headers,"X-Feed-Synced":new Date(time+1000).toISOString(),...changes
+        }}));
+        await assert.rejects(worker.scheduled({scheduledTime:due},env));
+        assert.equal(saved,original);
+    }
+    download.mock.mockImplementation(async()=>new Response(null,{status:502}));
+    await assert.rejects(worker.scheduled({scheduledTime:due},env));
+    assert.equal(saved,original);
+});

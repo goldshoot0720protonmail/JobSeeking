@@ -3,6 +3,35 @@ const zone="Asia/Taipei";
 const display=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
 export const syncTime=value=>display.format(new Date(value)).replaceAll("-","/");
 export const interval=60*60*1000;
+const backupUrl="https://jobseeking.goldshoot0720-179.workers.dev/feeds/backup.xml";
+
+async function readFeed(url) {
+    const response=await fetch(url,{cache:"no-cache",signal:AbortSignal.timeout?.(45000)});
+    if(!response.ok) throw Error("來源無法讀取");
+    const feed=parseFeed(await response.text());
+    if(!feed.publishedAt && !import.meta.env?.DEV) throw Error("缺少同步時間");
+    return feed;
+}
+
+export async function latestFeed(read=readFeed) {
+    let primary;
+    try {
+        primary=await read("/feeds/official-jobs.xml");
+        // Local development reads the original XML without a publication stamp.
+        if(!primary.publishedAt || Date.now()-Date.parse(primary.publishedAt)<6*interval) return primary;
+    } catch {
+        // A missing or invalid primary snapshot can still be served from KV.
+    }
+    try {
+        const backup=await read(backupUrl);
+        if(!backup.publishedAt) throw Error("備援清單缺少同步時間");
+        if(!primary || isNewerReport({asOf:backup.date,lastSyncedAt:backup.publishedAt},
+            {asOf:primary.date,lastSyncedAt:primary.publishedAt})) return backup;
+    } catch(error) {
+        if(!primary) throw error;
+    }
+    return primary;
+}
 const divisions=/健康促進科|疾病管制科|食品管理暨檢驗科|醫事管理科|長期照護科|心理健康科|藥政管理暨稽查科|綜合企劃科|人事室|會計室|秘書室|政風室|新屋區衛生所/gu;
 
 function dateFromROC(text){

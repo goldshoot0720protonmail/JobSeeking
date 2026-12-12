@@ -1,7 +1,7 @@
 import jobsUrl from "./jobs.json?url";
 import report from "./report.json" with {type:"json"};
 import {createCatalog} from "./model.js";
-import {interval,isNewerReport,mergeFeed,parseFeed,savedSnapshot,saveSnapshot} from "./jobSync.js";
+import {interval,isNewerReport,latestFeed,mergeFeed,savedSnapshot,saveSnapshot} from "./jobSync.js";
 
 const isWeb = /^https?:$/.test(location.protocol);
 
@@ -37,9 +37,7 @@ export async function startJobData(render) {
         lastAttempt=Date.now();
         render(current.catalog,"正在同步職缺…");
         try {
-            const response=await fetch("/feeds/official-jobs.xml",{cache:"no-cache",signal:AbortSignal.timeout?.(45000)});
-            if(!response.ok) throw Error("來源無法讀取");
-            const feed=parseFeed(await response.text());
+            const feed=await latestFeed();
             const snapshot=mergeFeed(current.snapshot,feed,feed.publishedAt || new Date().toISOString());
             if(snapshot!==current.snapshot) {
                 current=prepare(snapshot);

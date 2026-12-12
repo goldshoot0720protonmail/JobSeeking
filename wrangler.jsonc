@@ -1,7 +1,8 @@
 {
   "name": "jobseeking",
   "main": "scripts/official_feed_worker.js",
-  "triggers": { "crons": [] },
+  "triggers": { "crons": ["2,12,22,32,42,52 * * * *"] },
+  "kv_namespaces": [{ "binding": "FEED" }],
   "placement": { "region": "gcp:asia-east1" },
   "compatibility_date": "2026-12-10",
   "build": { "command": "npm run build" },

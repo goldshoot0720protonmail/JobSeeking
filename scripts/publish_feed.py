@@ -29,7 +29,10 @@ def check_date(day):
 
 
 def validate(data, previous_day):
-    root = ET.fromstring(data)
+    return validate_root(ET.fromstring(data), previous_day)
+
+
+def validate_root(root, previous_day):
     if root.tag != "ROOT" or "syncedAt" in root.attrib:
         raise ValueError("須使用官方原始清單，不可重發已同步的檔案")
     day = root.findtext("ANNOUNCE_DATE", "")
@@ -50,6 +53,10 @@ def validate(data, previous_day):
     return root
 
 
+def stamp(root):
+    root.set("syncedAt", datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"))
+
+
 def publish(path, *, cloud=False):
     previous_day = ET.parse(path).findtext("ANNOUNCE_DATE", "") if path.exists() else ""
     for url in ((RELAY, SOURCE) if cloud else (SOURCE,)):
@@ -65,7 +72,7 @@ def publish(path, *, cloud=False):
             print(f"{route}: {error}", file=sys.stderr)
     else:
         raise RuntimeError("所有下載途徑都未取得有效的官方清單，保留上次成功的版本")
-    root.set("syncedAt", datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"))
+    stamp(root)
     temp = path.with_suffix(".tmp")
     ET.ElementTree(root).write(temp, encoding="utf-8", xml_declaration=True)
     temp.replace(path)

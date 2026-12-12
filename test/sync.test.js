@@ -1,6 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isNewerReport,mergeFeed,periodStart,syncTime} from "../src/jobSync.js";
+import {isNewerReport,latestFeed,mergeFeed,periodStart,syncTime} from "../src/jobSync.js";
+
+test("主清單未滿六小時只讀一次，逾期或無法取得時採用較新的有效備援",async t=>{
+    const primary={date:"2026-12-12",publishedAt:"2026-12-12T08:20:52.645Z"};
+    const backup={...primary,publishedAt:"2026-12-12T14:20:52.645Z"};
+    const now=t.mock.method(Date,"now",()=>Date.parse(backup.publishedAt)-1);
+    const read=t.mock.fn(async url=>url.startsWith("/")?primary:backup);
+    assert.equal(await latestFeed(read),primary);
+    assert.equal(read.mock.callCount(),1);
+    now.mock.mockImplementation(()=>Date.parse(backup.publishedAt));
+    assert.equal(await latestFeed(read),backup);
+    assert.equal(read.mock.callCount(),3);
+    assert.equal(await latestFeed(async url=>{
+        if(url.startsWith("/")) throw Error("timeout");
+        return backup;
+    }),backup);
+    for(const invalid of [{...backup,date:"2026-12-11"},{...backup,publishedAt:null},null]){
+        assert.equal(await latestFeed(async url=>{
+            if(url.startsWith("/")) return primary;
+            if(!invalid) throw Error("invalid XML");
+            return invalid;
+        }),primary);
+    }
+    await assert.rejects(latestFeed(async()=>{throw Error("offline");}),/offline/);
+});
 
 test("同步保留公告識別碼與人工核對，撤下的職缺轉為歷史",()=>{
     const url="https://web3.dgpa.gov.tw/want03front/ap/wantf00001_1.aspx?work_id=123";
