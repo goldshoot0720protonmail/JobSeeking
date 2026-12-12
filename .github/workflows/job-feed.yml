@@ -1,9 +1,14 @@
 name: Sync official job feed
 on:
   workflow_dispatch:
+    inputs:
+      refresh:
+        description: 'Download and verify new data even if the last publication is less than six hours old'
+        type: boolean
+        default: false
   schedule:
-    # 03:47, 09:47, 15:47, 21:47 in Taiwan, after each Windows backup slot.
-    - cron: '47 1,7,13,19 * * *'
+    # Retry missed or failed runs hourly. The checked-in timestamp gates publication.
+    - cron: '47 * * * *'
   push:
     branches: [main]
     paths: ['scripts/publish_feed.py', '.github/workflows/job-feed.yml']
@@ -29,12 +34,13 @@ jobs:
             git switch --orphan job-feed
           fi
       - name: Check the published feed and retrieve official vacancies if due
+        env:
+          REFRESH: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh }}
         run: |
-          set -o pipefail
-          python "$RUNNER_TEMP/publish_feed.py" --skip-if-recent jobs.xml | tee "$RUNNER_TEMP/feed-result.txt"
-      - name: Report a failed source check
-        if: failure()
-        run: echo 'The feed check failed. See the failed step. The next Windows backup will retry any update still due.' >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          args=(--cloud)
+          if [[ "$REFRESH" != "true" ]]; then args+=(--skip-if-recent); fi
+          python "$RUNNER_TEMP/publish_feed.py" "${args[@]}" jobs.xml | tee "$RUNNER_TEMP/feed-result.txt"
       - name: Publish the successful snapshot
         run: |
           git config user.name 'github-actions[bot]'
@@ -43,5 +49,10 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "Refresh official job feed"
             git push origin HEAD:refs/heads/job-feed
+            test "$(git ls-remote origin refs/heads/job-feed | cut -f1)" = "$(git rev-parse HEAD)"
+            echo "Published $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           fi
           cat "$RUNNER_TEMP/feed-result.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report a failed update
+        if: failure()
+        run: echo 'Check the failed step. The next scheduled cloud run will retry if the feed is still due.' >> "$GITHUB_STEP_SUMMARY"
