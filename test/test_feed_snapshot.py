@@ -8,6 +8,17 @@ from test_publish_feed import XML, PREVIOUS
 
 
 class SnapshotTests(TestCase):
+    @patch.object(backup, "urlopen")
+    def test_download_identifies_jobseeking_to_the_relay(self, open_url):
+        response = open_url.return_value.__enter__.return_value
+        response.status = 200
+        response.geturl.return_value = backup.RELAY
+        response.read.return_value = XML
+        self.assertEqual(backup.download(backup.RELAY), XML)
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.full_url, backup.RELAY)
+        self.assertIn("JobSeeking/", request.get_header("User-agent"))
+
     @patch.object(backup, "download")
     def test_recent_branch_preserves_timestamp_without_a_new_source_request(self, download):
         stamp = (datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(timespec="milliseconds").replace("+00:00", "Z")

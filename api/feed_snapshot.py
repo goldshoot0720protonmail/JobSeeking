@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import gzip
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 
 from scripts.publish_feed import RELAY, recently_published, stamp, validate, validate_root
@@ -13,7 +13,8 @@ LIMIT = 32 * 1024 * 1024
 
 
 def download(url):
-    with urlopen(url, timeout=30) as response:
+    request = Request(url, headers={"User-Agent": "JobSeeking/1.0 (+https://github.com/goldshoot0720protonmail/JobSeeking)"})
+    with urlopen(request, timeout=30) as response:
         data = response.read(LIMIT + 1)
         if response.status != 200 or response.geturl() != url or len(data) > LIMIT:
             raise ValueError("Invalid feed response")
