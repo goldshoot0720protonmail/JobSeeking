@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import notices from "./bureau-notices.json";
 import {jobRosters,noticeRosters,LocalRosterLink} from "./localRosters.jsx";
-import {annualRecords,asOf,bureau,day,defaults,divisions,filterUrl,normalize,periodOptions,periods,quotaFor,starts,unknown,words} from "./model.js";
+import {bureau,day,defaults,normalize,quotaFor,unknown,words} from "./model.js";
 
 const fieldIcons={org:Building2,dept:Network,area:MapPin,keyword:FileText,years:CalendarDays};
 export function Select({label,value,options,onChange,id}) {
@@ -47,19 +47,11 @@ export function Modal({title,close,children}) {
     </dialog>;
 }
 
-export function Overview({years,query,setYears,onDrillDown,periodAnchor}) {
-    const {summary,unassigned,unknownInfo,total,totalInfo}=useMemo(()=>{
-        const records=annualRecords(years);
-        const terms=words(query);
-        const qualifies=job=>terms.every(term=>job.qualKey.includes(term));
-        const summary=divisions.filter(unit=>unit.endsWith("科")).map(unit=>{
-            const jobs=records.filter(job=>job.units.includes(unit));
-            return {unit,all:jobs.length,info:jobs.filter(qualifies).length};
-        }).sort((a,b)=>b.info-a.info || b.all-a.all);
-        const missing=records.filter(job=>!job.units.length);
-        return {summary,unassigned:missing.length,unknownInfo:missing.filter(qualifies).length,
-            total:records.length,totalInfo:records.filter(qualifies).length};
-    },[years,query,starts]);
+export function Overview({catalog,years,query,setYears,onDrillDown,periodAnchor}) {
+    const {asOf,starts,periods,periodOptions,filterUrl,summarize}=catalog;
+    const {summary,unassigned,unknownInfo,total,totalInfo}=useMemo(
+        ()=>summarize(years,query),[summarize,years,query]
+    );
     function link(unit,q,amount) {
         const f={...defaults,org:bureau,area:"",years,dept:unit,q};
         return <a href={filterUrl(f,"#results").href} aria-label={(unit||"全局")+"，"+(q?"資格含"+q:"全部公告")+"，"+amount+" 筆"}
@@ -82,7 +74,7 @@ export function Overview({years,query,setYears,onDrillDown,periodAnchor}) {
     </section>;
 }
 export function Badge({job}) {
-    const status=job.open?"報名中":job.end>=asOf?"未列當期":"已截止";
+    const status=job.open?"報名中":job.expired?"已截止":"未列當期";
     return <span className={"badge"+(job.open?" open":"")}>{status}</span>;
 }
 // Keep search offsets aligned with the original announcement when NFKC expands

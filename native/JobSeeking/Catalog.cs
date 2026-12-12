@@ -1,21 +1,49 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace JobSeeking;
 
-internal sealed class Posting(JsonElement row)
+internal sealed class Posting
 {
+    private readonly JsonElement row;
+    private readonly string agencyKey;
+    private readonly string areaKey;
+    private readonly string qualifications;
+    public string Id { get; }
+    public string Agency { get; }
+    public string Date { get; }
+    public string[] Departments { get; }
+    public bool IsOpen { get; }
+    public int Distance { get; }
+
+    public Posting(JsonElement source, string asOf, int referenceDay)
+    {
+        row = source.Clone();
+        Id = Text("id");
+        Agency = Text("org");
+        agencyKey = Catalog.Normalize(Agency);
+        areaKey = Catalog.Normalize(Text("area"));
+        qualifications = Catalog.Normalize(Text("qual"));
+        Departments = row.TryGetProperty("departments", out var units)
+            ? units.EnumerateObject().Select(unit => unit.Name).ToArray() : [];
+        var start = Text("start");
+        var end = Text("end");
+        Date = start.Length > 0 ? start : end;
+        IsOpen = row.TryGetProperty("current", out var current) && current.GetBoolean()
+            && string.CompareOrdinal(start, asOf) <= 0 && string.CompareOrdinal(end, asOf) >= 0;
+        Distance = DateOnly.TryParseExact(end, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadline)
+            && deadline.Year < 2910 ? Math.Abs(deadline.DayNumber - referenceDay) : int.MaxValue;
+    }
+
+    public bool Qualifies(string[] terms) => terms.All(qualifications.Contains);
+    public bool Matches(string agency, string area, string department, string[] terms, bool? open) =>
+        agencyKey.Contains(agency) && areaKey.Contains(area) && InDepartment(department)
+        && (open is null || open == IsOpen) && Qualifies(terms);
+
     public string Text(string key) => row.TryGetProperty(key, out var value) ? value.ToString() : "";
     public string Selection(string key) => row.TryGetProperty("selection", out var stage) && stage.TryGetProperty(key, out var value) ? value.ToString() : "";
-    public string Id { get; } = row.GetProperty("id").GetString()!;
-    public string Agency => Text("org");
-    public string Date => Text("start") is { Length: > 0 } start ? start : Text("end");
-    public string Qualifications { get; } = Catalog.Normalize(row.GetProperty("qual").ToString());
-    public string[] Departments { get; } = row.TryGetProperty("departments", out var units)
-        ? units.EnumerateObject().Select(unit => unit.Name).ToArray() : [];
-    public bool IsOpen(string asOf) => row.TryGetProperty("current", out var current) && current.GetBoolean()
-        && string.CompareOrdinal(Text("start"), asOf) <= 0 && string.CompareOrdinal(Text("end"), asOf) >= 0;
     public int? Quota(string department = "")
     {
         JsonElement value;
@@ -40,7 +68,7 @@ internal sealed class Catalog
     public const string Bureau = "桃園市政府衛生局";
     public const string Unknown = "科別未載明";
     public static readonly Catalog Shared = new();
-    public readonly Posting[] Jobs;
+    private readonly Posting[] jobs;
     public readonly string AsOf;
     public readonly Period[] Periods;
     public readonly string[] Units;
@@ -53,16 +81,52 @@ internal sealed class Catalog
     }
     private Catalog()
     {
-        using var data = Read("jobs.json");
-        Jobs = data.RootElement.EnumerateArray().Select(row => new Posting(row.Clone())).ToArray();
         using var report = Read("report.json");
         AsOf = report.RootElement.GetProperty("asOf").GetString()!;
         Periods = report.RootElement.GetProperty("ranges").EnumerateArray()
             .Select(r => new Period(r[0].GetString()!,r[1].GetString()!,r[2].GetString()!)).ToArray();
-        Units = Jobs.SelectMany(j => j.Departments).Distinct().Order().ToArray();
+        var referenceDay = DateOnly.ParseExact(AsOf, "yyyy-MM-dd", CultureInfo.InvariantCulture).DayNumber;
+        using var data = Read("jobs.json");
+        jobs = data.RootElement.EnumerateArray().Select(row => new Posting(row, AsOf, referenceDay)).ToArray();
+        Units = jobs.SelectMany(j => j.Departments).Distinct().Order().ToArray();
     }
-    public IEnumerable<Posting> InPeriod(Period p) => Jobs.Where(j =>
+
+    private IEnumerable<Posting> InPeriod(Period p) => jobs.Where(j =>
         string.CompareOrdinal(j.Date,p.Start) >= 0 && string.CompareOrdinal(j.Date,AsOf) <= 0);
-    public int Distance(Posting job) => DateOnly.TryParse(job.Text("end"), out var end) && end.Year < 2910
-        ? Math.Abs(end.DayNumber - DateOnly.Parse(AsOf).DayNumber) : int.MaxValue;
+
+    public Posting[] Search(Period period, string agency, string area, string department, string query, bool? open, bool byQuota)
+    {
+        var org = Normalize(agency).Trim();
+        var place = Normalize(area).Trim();
+        var terms = Terms(query);
+        return InPeriod(period).Where(j => j.Matches(org, place, department, terms, open))
+            .OrderBy(j => byQuota ? 0 : j.Distance)
+            .ThenByDescending(j => j.Quota(department))
+            .ThenByDescending(j => j.Date, StringComparer.Ordinal)
+            .ThenBy(j => j.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    public IEnumerable<(string Unit, int Matches, int Total)> Summarize(Period period, string query)
+    {
+        var terms = Terms(query);
+        var counts = new Dictionary<string, (int Matches, int Total)>();
+        void Count(string unit, bool hit)
+        {
+            var previous = counts.GetValueOrDefault(unit);
+            counts[unit] = (previous.Matches + (hit ? 1 : 0), previous.Total + 1);
+        }
+        foreach (var job in InPeriod(period))
+        {
+            if (job.Agency != Bureau) continue;
+            var hit = job.Qualifies(terms);
+            Count("", hit);
+            if (job.Departments.Length == 0) Count(Unknown, hit);
+            foreach (var unit in job.Departments) Count(unit, hit);
+        }
+        foreach (var unit in Units.Where(u => u.EndsWith('科')).Prepend("").Append(Unknown))
+        {
+            var count = counts.GetValueOrDefault(unit);
+            yield return (unit, count.Matches, count.Total);
+        }
+    }
 }

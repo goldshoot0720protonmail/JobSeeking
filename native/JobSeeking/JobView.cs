@@ -19,6 +19,7 @@ internal sealed class JobView : UserControl
     private static readonly IBrush Green = Brush.Parse("#19513F");
     private static readonly IBrush Ink = Brush.Parse("#162D25");
     private int page;
+    private Posting[] ordered = [];
     private bool editing;
     private Vector listOffset;
     private static TextBlock Label(string text, double size = 15) => new()
@@ -89,15 +90,16 @@ internal sealed class JobView : UserControl
     private void Refresh()
     {
         if(period.SelectedItem is not Period selected)return;
-        var all=catalog.InPeriod(selected).ToArray();
-        string org=Catalog.Normalize(agency.Text??"").Trim(), place=Catalog.Normalize(area.Text??"").Trim();
-        string dept=SelectedDepartment;
-        string[] terms=Catalog.Terms(keyword.Text??"");
-        var matched=all.Where(j=>Catalog.Normalize(j.Agency).Contains(org) && Catalog.Normalize(j.Text("area")).Contains(place)
-            && j.InDepartment(dept) && terms.All(j.Qualifications.Contains)
-            && (status.SelectedIndex==0 || (status.SelectedIndex==1)==j.IsOpen(catalog.AsOf)));
-        var ordered=matched.OrderBy(j=>sort.SelectedIndex==0?catalog.Distance(j):0)
-            .ThenByDescending(j=>j.Quota(dept)).ThenByDescending(j=>j.Date,StringComparer.Ordinal).ThenBy(j=>j.Id,StringComparer.Ordinal).ToArray();
+        bool? open = status.SelectedIndex switch { 1 => true, 2 => false, _ => null };
+        ordered = catalog.Search(selected, agency.Text ?? "", area.Text ?? "", SelectedDepartment,
+            keyword.Text ?? "", open, sort.SelectedIndex == 1);
+        RenderPage();
+        RenderOverview(selected);
+    }
+
+    private void RenderPage()
+    {
+        var dept = SelectedDepartment;
         results.Children.Clear();
         results.Children.Add(Heading($"職缺列表・{ordered.Length} 筆"));
         foreach(var job in ordered.Skip(page*PageSize).Take(PageSize))
@@ -106,7 +108,7 @@ internal sealed class JobView : UserControl
             var body=new StackPanel { Spacing=3 };
             body.Children.Add(Label(job.Agency + (job.Agency==Catalog.Bureau?" · "+units:""),13));
             body.Children.Add(Heading(job.Text("title")));
-            body.Children.Add(Label($"收件截止 {job.Text("end")}　正取 {job.Quota(dept)?.ToString()??"未載明"}　{(job.IsOpen(catalog.AsOf)?"報名中":"歷史公告")}",14));
+            body.Children.Add(Label($"收件截止 {job.Text("end")}　正取 {job.Quota(dept)?.ToString()??"未載明"}　{(job.IsOpen?"報名中":"歷史公告")}",14));
             var row=Button("",()=>ShowDetail(job),job.Text("title")+"，查看詳情");
             row.Content=body; row.HorizontalAlignment=HorizontalAlignment.Stretch;
             row.HorizontalContentAlignment=HorizontalAlignment.Left; row.Background=Brushes.White;
@@ -121,11 +123,13 @@ internal sealed class JobView : UserControl
             pager.Children.Add(prev);pager.Children.Add(Label($"　{page+1} / {(ordered.Length+PageSize-1)/PageSize}　"));pager.Children.Add(next);
             results.Children.Add(pager);
         }
+    }
+
+    private void RenderOverview(Period selected)
+    {
         overview.Children.Clear();
-        if(org!=Catalog.Normalize(Catalog.Bureau))return;
-        var bureau=all.Where(j=>j.Agency==Catalog.Bureau).ToArray();
+        if(Catalog.Normalize(agency.Text ?? "").Trim() != Catalog.Normalize(Catalog.Bureau)) return;
         var query=string.IsNullOrWhiteSpace(keyword.Text)?"資訊":keyword.Text.Trim();
-        var reportTerms=Catalog.Terms(query);
         overview.Children.Add(Heading(selected.Label+"各科徵才紀錄"));
         overview.Children.Add(Label($"{Catalog.Bureau} · {selected.Start} 至 {catalog.AsOf}"));
         var durations=new WrapPanel();
@@ -135,20 +139,18 @@ internal sealed class JobView : UserControl
         }
         overview.Children.Add(durations);
         overview.Children.Add(Label($"左欄為資格含「{query}」的筆數，右欄為全部公告。"));
-        foreach(var unit in new[]{""}.Concat(catalog.Units.Where(u=>u.EndsWith("科"))).Append(Catalog.Unknown))
+        foreach(var (unit,count,amount) in catalog.Summarize(selected,query))
         {
-            var scoped=bureau.Where(j=>j.InDepartment(unit)).ToArray();
             var name=unit==""?"全局":unit;
             var line=new Grid { ColumnDefinitions=new ColumnDefinitions("*,70,70"),ColumnSpacing=5 };
             line.Children.Add(Label(name));
-            var count=scoped.Count(j=>reportTerms.All(j.Qualifications.Contains));
             var hit=Button(count.ToString(),()=>OpenCount(unit,query),name+"，資格含"+query+"，"+count+"筆");
-            var total=Button(scoped.Length.ToString(),()=>OpenCount(unit,""),name+"，全部公告，"+scoped.Length+"筆");
+            var total=Button(amount.ToString(),()=>OpenCount(unit,""),name+"，全部公告，"+amount+"筆");
             Grid.SetColumn(hit,1);Grid.SetColumn(total,2);line.Children.Add(hit);line.Children.Add(total);
             overview.Children.Add(line);
         }
     }
-    private void MovePage(int delta){page+=delta;Refresh();results.BringIntoView();}
+    private void MovePage(int delta){page+=delta;RenderPage();results.BringIntoView();}
     private void OpenCount(string unit,string query)
     {
         editing=true;

@@ -4,14 +4,16 @@ import {
     ArrowDownWideNarrow, ArrowUp, Bookmark, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
     CircleHelp, Info, LayoutGrid, List, RefreshCw, RotateCcw, Search, SearchX, SlidersHorizontal
 } from "lucide-react";
-import {
-    agencies, areas, asOf, bundledSnapshot, byId, day, defaults, divisions, filterUrl, findResults,
-    isBureau, overviewHash, periodOptions, periods, readFilters, records, setCatalog, statusMatch, unknown
-} from "./model.js";
 import {BureauNotices, JobDetail, JobRow, Modal, Overview, Select, TextFilter} from "./components.jsx";
-import {interval,mergeFeed,parseFeed,savedSnapshot,saveSnapshot,syncTime} from "./jobSync.js";
+import {day,defaults,unknown} from "./model.js";
+import {syncTime} from "./jobSync.js";
+import {startJobData} from "./jobData.js";
 import brand from "./brand.svg";
 import "./style.css";
+
+const AgencyOptions=React.memo(function AgencyOptions({agencies}){
+    return <datalist id="agencies">{agencies.map(a=><option value={a} key={a}/>)}</datalist>;
+});
 
 const pageSize=25;
 const statLabels={all:"全部職缺",open:"報名中",past:"歷史公告"};
@@ -47,7 +49,7 @@ function SiteHeader({page,overviewUrl,onSources,savedCount}){
     </header>;
 }
 
-function Intro({lastSyncedAt,syncStatus}){
+function Intro({asOf,lastSyncedAt,syncStatus}){
     const synced=lastSyncedAt && syncTime(lastSyncedAt);
     const syncedToday=synced?.startsWith(day(asOf));
     return <div className="intro">
@@ -65,7 +67,8 @@ function Intro({lastSyncedAt,syncStatus}){
     </div>;
 }
 
-function Filters({filters:f,showUnits,areaOptions,unitOptions,change,clear,onSearch}){
+function Filters({catalog,filters:f,showUnits,areaOptions,unitOptions,change,clear,onSearch}){
+    const {agencies,periodOptions,periods}=catalog;
     const [expanded,setExpanded]=useState(false);
     function search(e){
         e.preventDefault();
@@ -81,7 +84,7 @@ function Filters({filters:f,showUnits,areaOptions,unitOptions,change,clear,onSea
         <form id="filters" action="#results" method="get" onSubmit={search}>
             <div className={"filter-fields"+(showUnits?" has-units":"")}>
                 <TextFilter id="org" label="徵才機關" list="agencies" value={f.org} onChange={org=>change({org})} placeholder="輸入機關名稱"/>
-                <datalist id="agencies">{agencies.map(a=><option value={a} key={a}/>)}</datalist>
+                <AgencyOptions agencies={agencies}/>
                 {showUnits && <Select id="dept" label="科別" value={f.dept} options={unitOptions} onChange={dept=>change({dept})}/>}
                 <Select id="area" label="工作地點" value={f.area} options={areaOptions} onChange={area=>change({area})}/>
                 <TextFilter id="keyword" name="q" label="條件資格" list="qualificationOptions" value={f.q}
@@ -110,8 +113,10 @@ function ViewSwitch({view,setView}){
     </div>;
 }
 
-function App({snapshot,syncStatus}){
-    const areaOptions=useMemo(()=>[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])],[snapshot]);
+function App({catalog,syncStatus}){
+    const {areas,asOf,byId,changeFilters,divisions,filterUrl,findResults,isBureau,lastSyncedAt,overviewHash,
+        periods,readFilters,records}=catalog;
+    const areaOptions=useMemo(()=>[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])],[areas]);
     const [f,setFilters]=useState(readFilters);
     const [hash,setHash]=useState(location.hash);
     const [sources,setSources]=useState(false);
@@ -133,7 +138,11 @@ function App({snapshot,syncStatus}){
     const overviewUrl=showUnits?overviewHash[f.years]:filterUrl({...defaults,q:f.q},overviewHash[defaults.years]).href;
     const savedPage=hash==="#saved";
     const section=hash==="#official-notices"?"notices":savedPage?"saved":Object.values(overviewHash).includes(hash)?"overview":"list";
-    const {base,scoped,visible}=useMemo(()=>findResults(f),[f,snapshot]);
+    const {org,area,q,dept,years,status,sort,scope}=f;
+    const {visible,statusCounts,unitCounts}=useMemo(
+        ()=>findResults({org,area,q,dept,years,status,sort,scope}),
+        [findResults,org,area,q,dept,years,status,sort,scope]
+    );
     const bookmarks=saved.map(key=>byId.get(key)).filter(Boolean);
     const pages=Math.max(1,Math.ceil(visible.length/pageSize));
     const page=Math.min(f.p,pages);
@@ -151,7 +160,7 @@ function App({snapshot,syncStatus}){
         };
         window.addEventListener("hashchange",change);window.addEventListener("popstate",change);
         return ()=>{window.removeEventListener("hashchange",change);window.removeEventListener("popstate",change);};
-    },[]);
+    },[readFilters]);
     useEffect(()=>{
         document.title=(id?job?.title || "職缺詳情":savedPage?"我的收藏":section==="notices"?"衛生局徵才訊息":"公部門職缺查詢")+"｜職缺索引";
         if(id && new URLSearchParams(location.search).get("section")==="selection" && document.getElementById("selection"))
@@ -186,9 +195,7 @@ function App({snapshot,syncStatus}){
         try {history.replaceState(null,"",filterUrl(next,route));} catch { /* Standalone files can restrict changes to the query string. */ }
     }
     function change(values){
-        const next={...f,p:1,...values};
-        if(!isBureau(next.org)){next.dept="";next.years="1";}
-        apply(next);
+        apply(changeFilters(f,values));
     }
     function clear(){apply({...defaults});}
     function selectPeriod(years){
@@ -204,9 +211,9 @@ function App({snapshot,syncStatus}){
         change({p:n});
         focusResults();
     }
-    const available=base.filter(job=>statusMatch(job,f.status));
-    const divisionCount=u=>available.filter(job=>u===unknown?!job.units.length:job.units.includes(u)).length;
-    const unitOptions=[["","全部科別"],...[...divisions,unknown].map(u=>[u,u+"（"+divisionCount(u)+" 筆）"])];
+    const unitOptions=[["","全部科別"],...[...divisions,unknown].map(unit=>[
+        unit,unit+"（"+(unitCounts.get(unit)||0)+" 筆）"
+    ])];
     return <>
         <a className="skip" href="#content" onClick={e=>{e.preventDefault();document.getElementById("content").focus();}}>跳至主要內容</a>
         <SiteHeader page={section} overviewUrl={overviewUrl} onSources={()=>setSources(true)} savedCount={bookmarks.length}/>
@@ -214,10 +221,10 @@ function App({snapshot,syncStatus}){
             {temporary && <p className="shell note" role="status">瀏覽器未允許儲存，收藏只會保留到本頁關閉或重新整理。</p>}
             {section==="notices"?<BureauNotices jobs={records}/>:
              id?<JobDetail job={job} q={f.q} saved={saved.includes(id)} onSave={toggleSaved} fromSaved={previousPage.current==="saved"}/>:<>
-                {!savedPage && <Intro lastSyncedAt={snapshot.report.lastSyncedAt} syncStatus={syncStatus}/>}
+                {!savedPage && <Intro asOf={asOf} lastSyncedAt={lastSyncedAt} syncStatus={syncStatus}/>}
                 <div className="shell">
                     {savedPage?<div className="saved-head"><h1>我的收藏</h1><p>已收藏 {bookmarks.length} 筆職缺，僅儲存在此瀏覽器。</p></div>:
-                        <Filters filters={f} showUnits={showUnits} areaOptions={areaOptions} unitOptions={unitOptions}
+                        <Filters catalog={catalog} filters={f} showUnits={showUnits} areaOptions={areaOptions} unitOptions={unitOptions}
                             change={change} clear={clear} onSearch={()=>{apply({...f,p:1},"#results"); if(hash==="#results") requestAnimationFrame(focusResults);}}/>}
                     <section className="results" id="results" aria-labelledby="resultsTitle" ref={heading} tabIndex={-1}>
                         <h2 id="resultsTitle" className="sr-only">職缺列表</h2>
@@ -225,7 +232,7 @@ function App({snapshot,syncStatus}){
                             {savedPage?<h2>收藏職缺</h2>:<>
                                 <div className="tabs" role="group" aria-label="公告狀態">
                                     {Object.entries(statLabels).map(([s,t])=><button key={s} aria-pressed={s===f.status} onClick={()=>change({status:s})}>
-                                        {t}<span>{scoped.filter(job=>statusMatch(job,s)).length}</span>
+                                        {t}<span>{statusCounts[s]}</span>
                                     </button>)}
                                 </div>
                                 <div className="sort select-wrap">
@@ -255,7 +262,7 @@ function App({snapshot,syncStatus}){
                                 <><SearchX/><h3>沒有符合條件的職缺</h3><p>可試著縮短關鍵字或放寬篩選條件。</p><button className="secondary" onClick={clear}>還原預設篩選</button></>}
                         </div>}
                     </section>
-                    {showUnits && !savedPage && <Overview years={f.years} query={f.q.trim()||defaults.q} setYears={selectPeriod}
+                    {showUnits && !savedPage && <Overview catalog={catalog} years={f.years} query={f.q.trim()||defaults.q} setYears={selectPeriod}
                         onDrillDown={openDepartment} periodAnchor={f.years==="5"?undefined:overviewHash[f.years].slice(1)}/>}
                 </div>
              </>}
@@ -263,47 +270,23 @@ function App({snapshot,syncStatus}){
         <footer className="shell footer"><strong>職缺索引</strong><p>報名時間及資格請以徵才機關簡章為準。</p><button type="button" onClick={()=>{window.scrollTo(0,0);document.querySelector(".brand").focus({preventScroll:true});}}><ArrowUp size={16}/>回到頂端</button></footer>
         {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}>
             <p>資料截至 {day(asOf)}。線上版開啟時同步事求人當期職缺，頁面持續開啟時每小時檢查。衛生局的歷史公告、面試與錄取名單另外核對。</p>
-            <p>職缺最近同步成功（臺灣時間） {snapshot.report.lastSyncedAt?syncTime(snapshot.report.lastSyncedAt):"尚無同步紀錄"}</p>
+            <p>職缺最近同步成功（臺灣時間） {lastSyncedAt?syncTime(lastSyncedAt):"尚無同步紀錄"}</p>
             <p>收件截止依距資料日的天數排序。同日截止時，優先顯示正取名額較多的職缺。選定科別後，跨科聯招顯示該科正取數。</p>
             <div className="source-links"><a href="https://dgpajobs.talllkai.com/job/" target="_blank" rel="noreferrer">事求人開放資料版</a><a href="https://data.gov.tw/dataset/7229" target="_blank" rel="noreferrer">人事行政總處開放資料</a><a href="https://dph.tycg.gov.tw/News.aspx?n=4221" target="_blank" rel="noreferrer">桃園市政府衛生局徵才公告</a></div>
         </Modal>}
     </>;
 }
 const root=createRoot(document.getElementById("root"));
-let current=bundledSnapshot;
-function show(status=""){root.render(<App snapshot={current} syncStatus={status}/>);}
-function applySnapshot(data){setCatalog(data);current=data;show();}
-const isWeb=/^https?:$/.test(location.protocol);
-show(isWeb?"正在同步職缺…":"離線檔案");
-if(isWeb){
-    let busy=false,lastAttempt=0;
-    async function synchronize(){
-        if(busy || document.hidden) return;
-        busy=true;
-        lastAttempt=Date.now();
-        try{
-            const response=await fetch("/feeds/official-jobs.xml",{cache:"no-store",signal:AbortSignal.timeout(45000)});
-            if(!response.ok) throw Error("來源無法讀取");
-            const feed=parseFeed(await response.text());
-            const syncedAt=feed.publishedAt || new Date().toISOString();
-            if(feed.date===current.report.asOf && syncedAt<(current.report.lastSyncedAt||"")){show();return;}
-            const snapshot=mergeFeed(current,feed,syncedAt);
-            applySnapshot(snapshot);
-            await saveSnapshot(snapshot).catch(()=>{});
-        }catch{show("同步未完成，顯示已保存的職缺。");}
-        finally{busy=false;}
+async function start(){
+    root.render(<main className="shell empty" role="status">正在載入職缺…</main>);
+    try {
+        await startJobData((catalog,status)=>root.render(<App catalog={catalog} syncStatus={status}/>));
+    } catch {
+        root.render(<main className="shell empty">
+            <h1>無法載入職缺</h1>
+            <p role="alert">請確認網路連線後再試一次。</p>
+            <button className="primary" onClick={start}>重新載入</button>
+        </main>);
     }
-    async function startSync(){
-        try{
-            const cached=await savedSnapshot();
-            if(cached?.report?.lastSyncedAt && cached.report.asOf>=current.report.asOf &&
-                cached.report.lastSyncedAt>(current.report.lastSyncedAt||"")) applySnapshot(cached);
-        }catch{ /* Private browsing can disable local storage. */ }
-        await synchronize();
-        function check(){if(Date.now()-lastAttempt>=interval) void synchronize();}
-        setInterval(check,60000);
-        document.addEventListener("visibilitychange",check);
-        window.addEventListener("online",synchronize);
-    }
-    void startSync();
 }
+void start();

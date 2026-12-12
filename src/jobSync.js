@@ -1,4 +1,4 @@
-const bureau="桃園市政府衛生局";
+import {bureau} from "./model.js";
 const zone="Asia/Taipei";
 const display=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
 export const syncTime=value=>display.format(new Date(value)).replaceAll("-","/");
@@ -54,11 +54,23 @@ export function parseFeed(xml){
     }
     if(!rows.length) throw Error("來源職缺清單為空");
     const publishedAt=root.getAttribute("syncedAt");
-    if(publishedAt && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(publishedAt)) throw Error("無效的同步時間");
+    if(publishedAt && (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(publishedAt) ||
+        !Number.isFinite(Date.parse(publishedAt)) || new Date(publishedAt).toISOString()!==publishedAt))
+        throw Error("無效的同步時間");
     return {date,rows,publishedAt};
 }
+// 資料日優先，同一天只接受更新的驗證時間。畫面和快取使用相同判斷。
+export function isNewerReport(next,previous) {
+    if(!next || !Number.isFinite(Date.parse(next.lastSyncedAt)) || !Number.isFinite(Date.parse(next.asOf))) return false;
+    if(!previous || !Number.isFinite(Date.parse(previous.asOf))) return true;
+    if(next.asOf!==previous.asOf) return next.asOf>previous.asOf;
+    const last = Date.parse(previous.lastSyncedAt);
+    return !Number.isFinite(last) || Date.parse(next.lastSyncedAt)>last;
+}
+
 export function mergeFeed(previous,feed,completedAt){
     if(feed.date<previous.report.asOf) throw Error("來源資料日期早於現有資料");
+    if(!isNewerReport({asOf:feed.date,lastSyncedAt:completedAt},previous.report)) return previous;
     const starts=periodStart(feed.date,"1");
     const byWork=new Map();
     const jobs=new Map();
@@ -110,7 +122,7 @@ export async function saveSnapshot(snapshot){
             const request=store.get(__CATALOG_VERSION__);
             request.onsuccess=()=>{
                 const last=request.result?.report;
-                if(!last || (snapshot.report.asOf>=last.asOf && snapshot.report.lastSyncedAt>=last.lastSyncedAt)) store.put(snapshot,__CATALOG_VERSION__);
+                if(isNewerReport(snapshot.report,last)) store.put(snapshot,__CATALOG_VERSION__);
             };
             tx.oncomplete=resolve;
             tx.onabort=()=>reject(tx.error);
