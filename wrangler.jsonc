@@ -5,6 +5,6 @@
   "version_metadata": { "binding": "VERSION" },
   "placement": { "region": "gcp:asia-east1" },
   "compatibility_date": "2026-12-10",
-  "build": { "command": "npm run build" },
+  "build": { "command": "npm run build && node scripts/check_worker_url.mjs" },
   "assets": { "directory": "./dist", "binding": "ASSETS" }
 }
