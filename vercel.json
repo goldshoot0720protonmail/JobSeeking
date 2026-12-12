@@ -1,4 +1,7 @@
 {
+  "functions": {
+    "api/dgpa.js": { "regions": ["hnd1"], "maxDuration": 30 }
+  },
   "rewrites": [
     {
       "source": "/feeds/official-jobs.xml",
