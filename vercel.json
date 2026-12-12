@@ -1,6 +1,6 @@
 {
   "functions": {
-    "api/dgpa.js": { "regions": ["hnd1"], "maxDuration": 30 }
+    "api/dgpa.js": { "regions": ["hkg1"], "maxDuration": 30 }
   },
   "rewrites": [
     {
