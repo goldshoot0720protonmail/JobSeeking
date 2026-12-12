@@ -1,10 +1,10 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {
-    ArrowDownWideNarrow, ArrowUp, Bookmark, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
+    ArrowDownWideNarrow, ArrowUp, Bookmark, CalendarDays, ChevronDown,
     CircleHelp, CirclePlay, Download, Info, LayoutGrid, List, RefreshCw, RotateCcw, Search, SearchX, SlidersHorizontal
 } from "lucide-react";
-import {BureauNotices, JobDetail, JobRow, Modal, Overview, Select, TextFilter} from "./components.jsx";
+import {BureauNotices, JobDetail, JobList, Modal, Overview, Select, TextFilter} from "./components.jsx";
 import {day,defaults,unknown} from "./model.js";
 import {syncTime} from "./jobSync.js";
 import {startJobData} from "./jobData.js";
@@ -23,9 +23,9 @@ const savedKey="jobseeking-saved";
 function readSaved(){
     try {
         const ids=JSON.parse(localStorage.getItem(savedKey));
-        if(Array.isArray(ids)) return ids.filter(id=>typeof id==="string");
+        if(Array.isArray(ids)) return new Set(ids.filter(id=>typeof id==="string" && id));
     } catch { /* Browsers may restrict storage. */ }
-    return [];
+    return new Set();
 }
 
 function SiteHeader({page,overviewUrl,onSources,savedCount}){
@@ -187,6 +187,8 @@ function App({catalog,syncStatus,retry}){
     const [sources,setSources]=useState(false);
     const [view,setView]=useState("list");
     const [saved,setSaved]=useState(readSaved);
+    const [bookmarkPage,setBookmarkPage]=useState(1);
+    const removedAt=useRef(null);
     useEffect(()=>{
         function refreshSaved(e){if(e.key===savedKey || e.key===null) setSaved(readSaved());}
         window.addEventListener("storage",refreshSaved);
@@ -208,17 +210,28 @@ function App({catalog,syncStatus,retry}){
         ()=>findResults({org,area,q,dept,years,status,sort,scope}),
         [findResults,org,area,q,dept,years,status,sort,scope]
     );
-    const bookmarks=saved.map(key=>byId.get(key)).filter(Boolean);
-    const pages=Math.max(1,Math.ceil(visible.length/pageSize));
-    const page=Math.min(f.p,pages);
-    const start=(page-1)*pageSize;
-    const results=savedPage?bookmarks:visible.slice(start,start+pageSize);
-    function toggleSaved(id){
-        const next=saved.includes(id)?saved.filter(key=>key!==id):[id,...saved];
+    const bookmarks=useMemo(()=>Array.from(saved,key=>byId.get(key)).filter(Boolean),[saved,byId]);
+    const list=savedPage?bookmarks:visible;
+    function toggleSaved(id,index){
+        const removing=saved.has(id);
+        const next=removing?new Set(saved):new Set([id,...saved]);
+        if(removing){
+            next.delete(id);
+            if(savedPage) removedAt.current=index;
+        } else setBookmarkPage(1);
         setSaved(next);
-        try {localStorage.setItem(savedKey,JSON.stringify(next));setTemporary(false);}
+        try {localStorage.setItem(savedKey,JSON.stringify([...next]));setTemporary(false);}
         catch {setTemporary(true);}
     }
+    useEffect(()=>{
+        // 刪除末頁最後一筆或其他分頁更新收藏時，將頁碼收回到有效範圍。
+        setBookmarkPage(current=>Math.min(current,Math.max(1,Math.ceil(bookmarks.length/pageSize))));
+        if(removedAt.current===null || !heading.current) return;
+        const links=heading.current.querySelectorAll(".job-row");
+        const next=links[Math.min(removedAt.current,links.length-1)];
+        removedAt.current=null;
+        (next || heading.current.querySelector(".empty a"))?.focus();
+    },[bookmarks]);
     useEffect(()=>{
         const change=()=>{
             setHash(location.hash);setFilters(readFilters());
@@ -260,6 +273,10 @@ function App({catalog,syncStatus,retry}){
                 window.scrollTo(0,0);
                 document.querySelector("#detail .back")?.focus({preventScroll:true});
             }
+        } else if(returning && savedPage){
+            // 在詳情取消收藏後，原本的連結已經不存在。
+            window.scrollTo(0,0);
+            heading.current?.querySelector(".job-row, .empty a")?.focus({preventScroll:true});
         } else if(hash==="#results") focusResults();
         else if(savedPage || section==="notices" || (hash==="#list" && previous!=="list" && previous!=="overview")) window.scrollTo(0,0);
         if(section==="overview"){
@@ -290,7 +307,8 @@ function App({catalog,syncStatus,retry}){
         if(hash===route) focusResults();
     }
     function paginate(n){
-        change({p:n});
+        if(savedPage) setBookmarkPage(n);
+        else change({p:n});
         focusResults();
     }
     const unitOptions=[["","全部科別"],...[...divisions,unknown].map(unit=>[
@@ -302,7 +320,8 @@ function App({catalog,syncStatus,retry}){
         <main id="content" tabIndex={-1} onClick={rememberJobLink}>
             {temporary && <p className="shell note" role="status">瀏覽器未允許儲存，收藏只會保留到本頁關閉或重新整理。</p>}
             {section==="notices"?<BureauNotices jobs={records} filters={noticeFilters} setFilters={setNoticeFilters}/>:
-             id?<JobDetail job={job} q={f.q} saved={saved.includes(id)} onSave={toggleSaved} from={previousPage.current}/>:<>
+             id?<JobDetail job={job} filters={f}
+                 saved={saved.has(id)} onSave={toggleSaved} from={previousPage.current}/>:<>
                 {!savedPage && <Intro asOf={asOf} lastSyncedAt={lastSyncedAt} syncStatus={syncStatus} retry={retry}/>}
                 <div className="shell">
                     {savedPage?<div className="saved-head"><h1>我的收藏</h1><p>已收藏 {bookmarks.length} 筆職缺，僅儲存在此瀏覽器。</p></div>:
@@ -327,19 +346,11 @@ function App({catalog,syncStatus,retry}){
                             </>}
                             <ViewSwitch view={view} setView={setView}/>
                         </div>
-                        <span className="sr-only" role="status">共 {savedPage?results.length:visible.length} 筆職缺</span>
+                        <span className="sr-only" role="status">共 {list.length} 筆職缺</span>
                         {!savedPage && showUnits && f.dept && <p className="results-context">{periods[f.years]} · {f.dept}{f.q && " · "+(f.scope==="work"?"關鍵字":"資格含")+"「"+f.q+"」"}</p>}
-                        <ul id="rows" role="list" className={"jobs "+view} aria-label="職缺結果">
-                            {results.map(job=><JobRow key={job.id} job={job} filters={savedPage?{...defaults,q:"",area:""}:f}
-                                saved={saved.includes(job.id)} onSave={toggleSaved}/>)}
-                        </ul>
-                        {!savedPage && visible.length>0 && <nav className="pager" aria-label="職缺列表分頁">
-                            <span>顯示 {start+1}–{Math.min(start+pageSize,visible.length)} 筆，共 {visible.length} 筆</span>
-                            <div><button disabled={page<=1} onClick={()=>paginate(page-1)}><ChevronLeft/>上一頁</button>
-                                <span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>paginate(page+1)}>下一頁<ChevronRight/></button>
-                            </div>
-                        </nav>}
-                        {!results.length && <div className="empty">
+                        <JobList jobs={list} view={view} filters={f} saved={saved} savedPage={savedPage} onSave={toggleSaved}
+                            page={savedPage?bookmarkPage:f.p} pageSize={pageSize} onPage={paginate}/>
+                        {!list.length && <div className="empty">
                             {savedPage?<><Bookmark/><h3>還沒有收藏職缺</h3><p>點選職缺旁的書籤即可收藏。</p><a href="#list" className="primary">查詢職缺</a></>:
                                 <><SearchX/><h3>沒有符合條件的職缺</h3><p>可試著縮短關鍵字或放寬篩選條件。</p><button className="secondary" onClick={clear}>還原預設篩選</button></>}
                         </div>}

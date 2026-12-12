@@ -1,10 +1,11 @@
 import React, {useEffect,useMemo,useRef} from "react";
 import {
-    ArrowLeft, Bookmark, Brain, Building2, CalendarDays, ChevronDown, ChartColumn, ClipboardList,
+    ArrowLeft, Bookmark, Brain, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChartColumn, ClipboardList,
     ExternalLink, FileText, FlaskConical, HeartPulse, Hospital, Landmark, MapPin, Network,
     Pill, School, Search, ShieldPlus, Stethoscope, Users, X
 } from "lucide-react";
 import notices from "./bureau-notices.json";
+import {Excerpt,Highlight} from "./searchText.jsx";
 import {jobRosters,noticeRosters,LocalRosterLink} from "./localRosters.jsx";
 import {bureau,day,defaults,normalize,quotaFor,unknown,words} from "./model.js";
 
@@ -77,40 +78,14 @@ export function Badge({job}) {
     const status=job.open?"報名中":job.expired?"已截止":"未列當期";
     return <span className={"badge"+(job.open?" open":"")}>{status}</span>;
 }
-// Keep search offsets aligned with the original announcement when NFKC expands
-// a symbol (for example, an ellipsis becomes three full stops).
-function displayKey(text) {
-    const key=normalize(text);
-    if(key.length===text.length) return key;
-    return Array.from(text,char=>{
-        const folded=normalize(char);
-        return char.length===folded.length?folded:char;
-    }).join("");
-}
-function Highlight({text="",terms}) {
-    if(!terms.length || !text) return text;
-    const key=displayKey(text);
-    const parts=[];
-    let cursor=0;
-    while(cursor<text.length){
-        const hits=terms.map(term=>[key.indexOf(term,cursor),term]).filter(([i])=>i>=0)
-            .sort((a,b)=>a[0]-b[0] || b[1].length-a[1].length);
-        if(!hits.length){parts.push(text.slice(cursor));break;}
-        const [i,term]=hits[0];
-        parts.push(text.slice(cursor,i),<mark key={i}>{text.slice(i,i+term.length)}</mark>);
-        cursor=i+term.length;
-    }
-    return parts;
-}
-function Excerpt({job,filters}){
-    const terms=words(filters.q);
-    const useWork=filters.scope==="work" && terms.length>0 && !terms.some(t=>job.qualKey.includes(t));
-    const text=(useWork?[job.title,job.label,job.duties].join(" "):job.qual || "").replace(/\s+/g," ");
-    const key=displayKey(text);
-    const positions=terms.map(t=>key.indexOf(t)).filter(i=>i>=0);
-    const start=positions.length?Math.max(0,Math.min(...positions)-12):0;
-    return <p className="snippet"><span>{useWork?"職務":"資格"}</span>{start>0?"…":""}
-        <Highlight text={text.slice(start,start+125)||"詳見公告"} terms={terms}/>{text.length>start+125?"…":""}</p>;
+function MatchSummary({job,terms,workTerms}){
+    const titleKey=workTerms.length && normalize([job.title,job.label].join(" "));
+    const duties=workTerms.filter(t=>!job.qualKey.includes(t) && !titleKey.includes(t));
+    return <>
+        {(!duties.length || terms.some(t=>job.qualKey.includes(t))) &&
+            <Excerpt label="資格" source={job.qual} terms={terms}/>}
+        {duties.length>0 && <Excerpt label="職務" source={job.duties} terms={duties}/>}
+    </>;
 }
 const departments={
     "醫事管理科":[Hospital,"blue"], "健康促進科":[HeartPulse,"teal"], "心理健康科":[Brain,"violet"],
@@ -129,10 +104,32 @@ function SaveButton({job,saved,onSave}){
         onClick={()=>onSave(job.id)}><Bookmark size={21} fill={saved?"currentColor":"none"}/></button>;
 }
 
+const unfiltered={...defaults,q:"",area:""};
+export function JobList({jobs,filters,saved,savedPage,view="list",onSave,page:requested,pageSize,onPage}){
+    const pages=Math.max(1,Math.ceil(jobs.length/pageSize));
+    const page=Math.min(requested,pages);
+    const start=(page-1)*pageSize;
+    const rows=jobs.slice(start,start+pageSize);
+    return <>
+        <ul id="rows" role="list" className={"jobs "+view} aria-label={savedPage?"收藏職缺":"職缺結果"}>
+            {rows.map((job,index)=><JobRow key={job.id} job={job} filters={savedPage?unfiltered:filters}
+                saved={saved.has(job.id)} onSave={id=>onSave(id,index)}/>)}
+        </ul>
+        {jobs.length>0 && (!savedPage || pages>1) && <nav className="pager" aria-label={savedPage?"收藏職缺分頁":"職缺列表分頁"}>
+            <span>顯示 {start+1}–{start+rows.length} 筆，共 {jobs.length} 筆</span>
+            <div><button disabled={page<=1} onClick={()=>onPage(page-1)}><ChevronLeft/>上一頁</button>
+                <span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>onPage(page+1)}>下一頁<ChevronRight/></button>
+            </div>
+        </nav>}
+    </>;
+}
+
 export function JobRow({job,filters,saved,onSave}) {
+    const terms=words(filters.q);
+    const workTerms=filters.scope==="work"?terms:[];
     const units=job.units;
     const division=filters.dept || (units.length>2?units.slice(0,2).join("、")+" 等 "+units.length+" 科":units.join("、")) || unknown;
-    const label=job.label && !units.includes(job.label)?job.label:"";
+    const unitLabel=job.org===bureau && job.label===division;
     const quota=quotaFor(job,filters.dept);
     const location=job.locations.length>1?(filters.area||job.locations[0])+"等地":job.area;
     const quotaLabel=filters.dept && filters.dept!==unknown?"本科正取":"正取名額";
@@ -141,15 +138,16 @@ export function JobRow({job,filters,saved,onSave}) {
             <AgencyIcon job={job} division={division}/>
             <div className="job-info">
                 <div className="job-title">
-                    <h3>{job.title}{label && <span className="job-label">{label}</span>}</h3>
+                    <h3><Highlight text={job.title} terms={workTerms}/>
+                        {job.label && !unitLabel && <span className="job-label"><Highlight text={job.label} terms={workTerms}/></span>}</h3>
                     <Badge job={job}/>
                 </div>
                 <div className="org-line">
                     <span><Building2/>{job.org}</span>
-                    {job.org===bureau && <span className="unit-tag" title={units.join("、")}>{division}</span>}
+                    {job.org===bureau && <span className="unit-tag" title={units.join("、")}>{unitLabel?<Highlight text={division} terms={workTerms}/>:division}</span>}
                     {location && <span className="location" title={job.locations.join("、")}><MapPin/>{location}</span>}
                 </div>
-                <Excerpt job={job} filters={filters}/>
+                <MatchSummary job={job} terms={terms} workTerms={workTerms}/>
             </div>
             <div className="job-facts">
                 <div className="deadline"><span><CalendarDays/>收件截止</span><strong>{day(job.end)}</strong></div>
@@ -248,26 +246,29 @@ function BureauTimeline({job}) {
     </section>;
 }
 const returnLinks={saved:["#saved","我的收藏"],notices:["#official-notices","衛生局徵才訊息"],list:["#list","職缺列表"]};
-export function JobDetail({job,q,saved,onSave,from}) {
+export function JobDetail({job,filters,saved,onSave,from}) {
     const [href,label]=returnLinks[from]||returnLinks.list;
     const back=<a className="back" href={href}><ArrowLeft size={17}/>返回{label}</a>;
     if(!job)return <section className="shell" id="detail">{back}<h1>找不到這筆職缺</h1></section>;
+    const terms=from==="saved" || from==="notices"?[]:words(filters.q);
+    const workTerms=filters.scope==="work"?terms:[];
     const multi=job.units.length>1;
     const divisionsText=Object.entries(job.departments||{}).map(([u,n])=>multi && n!=null?u+"（正取 "+n+" 人）":u).join("、");
     const facts=[[multi?"全公告正取名額":"正取名額",job.quota==null?"未載明":job.quota+" 人"],["候補名額",job.reserve?job.reserve+(job.reserveLimit?" 人以內":" 人"):"未載明"],
         ["收件截止",day(job.end)],["科別",job.org===bureau?divisionsText||unknown:""],["有效期間起日",job.start?day(job.start):"自公告日起"],
         ["工作地點",job.area],["人員區分",job.kind],["職系",job.series],["職務列等",job.grade],["性別",job.gender]];
-    const sections=[["條件資格",job.qual || "詳見原始公告。"],["工作項目",job.duties],["工作地址",job.addr],["錄取及聘用條件",job.terms],["報名與聯絡方式",job.contact],["聯絡信箱",job.email]];
+    const sections=[["條件資格",job.qual || "詳見原始公告。",terms],["工作項目",job.duties,workTerms],["工作地址",job.addr],["錄取及聘用條件",job.terms],["報名與聯絡方式",job.contact],["聯絡信箱",job.email]];
     return <section className="shell" id="detail">{back}
         <article className="detail-card"><header className="detail-top">
         <SaveButton job={job} saved={saved} onSave={onSave}/>
-        <div className="org-line"><Badge job={job}/>{job.org}</div><h1>{job.title}</h1>{job.label && <p>{job.label}</p>}</header>
+        <div className="org-line"><Badge job={job}/>{job.org}</div><h1><Highlight text={job.title} terms={workTerms}/></h1>
+        {job.label && <p><Highlight text={job.label} terms={workTerms}/></p>}</header>
         <div className="detail-body"><dl className="facts">{facts.filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {job.note && <p className="note">{job.note}{job.noteUrl && (job.noteUrl===job.selection?.interviewUrl?
             <button type="button" className="source-button" onClick={()=>document.getElementById("selection")?.scrollIntoView()}>查看面試資訊</button>:
             <a href={job.noteUrl} target="_blank" rel="noreferrer">面試公告</a>)}</p>}
         {job.unitReview && <section className="detail-section"><h2>科別核對依據</h2><p>{job.unitReview}</p>{job.unitSource && <a href={job.unitSource} target="_blank" rel="noreferrer">查看衛生局佐證資料</a>}</section>}
-        {sections.filter(([,v])=>v).map(([k,v])=><section className="detail-section" key={k}><h2>{k}</h2><p><Highlight text={v} terms={k.startsWith("條件資格")?words(q):[]}/></p></section>)}
+        {sections.filter(([,v])=>v).map(([k,v,hits])=><section className="detail-section" key={k}><h2>{k}</h2><p>{hits?<Highlight text={v} terms={hits}/>:v}</p></section>)}
         <div className="detail-actions"><a className="primary" href={job.url} target="_blank" rel="noreferrer">查看原始公告<ExternalLink size={16}/></a>
         {job.official && job.official!==job.url && <a className="secondary" href={job.official} target="_blank" rel="noreferrer">人事行政總處公告</a>}</div>
         {job.org===bureau && <BureauTimeline job={job}/>}</div></article></section>;
