@@ -20,10 +20,10 @@ test("食品管理暨檢驗科專案管理員保留三條資格途徑與備取�
     assert.match(job.addr,/縣府路11號/);
 });
 
-test("首頁三個預設值和仍在報名的六筆公告",()=>{
+test("首頁預設篩選與仍在報名的五筆公告",()=>{
     assert.deepEqual([defaults.org,defaults.area,defaults.q,defaults.years,defaults.p],[bureau,"桃園市","資訊","1m",1]);
     const {visible}=findResults({...defaults,status:"open"});
-    assert.deepEqual(visible.map(j=>[j.id,j.quota]),[["197945",2],["200153",5],["200159",2],["200141",1],["200148",1],["200165",1]]);
+    assert.deepEqual(visible.map(j=>[j.id,j.quota]),[["200153",5],["200159",2],["200141",1],["200148",1],["200165",1]]);
     assert.ok(visible.every(x=>x.end>=asOf && x.qualKey.includes("資訊") && x.url.startsWith("https://")));
     assert.equal(visible.filter(x=>x.units.includes("健康促進科")).length,5);
 });
@@ -32,7 +32,7 @@ test("逐筆核對後僅按可辨識的單位職掌歸科",()=>{
     assert.equal(reviewed.length,13);
     assert.deepEqual(reviewed.filter(j=>j.units.length).map(j=>j.id).sort(),["10850","17158","56290","751"]);
     assert.ok(reviewed.filter(j=>j.units.length).every(j=>j.units.includes("綜合企劃科") && j.unitSource.startsWith("https://ws.tycg.gov.tw/")));
-    for(const [dept,count] of [["綜合企劃科",7],[unknown,9]]){
+    for(const [dept,count] of [["綜合企劃科",75],[unknown,23]]){
         assert.equal(findResults({...defaults,years:"all",dept,area:""}).visible.length,count);
     }
 });
@@ -40,7 +40,7 @@ test("八個期間的全局、各科與未載科別的筆數符合職缺列表",
     assert.equal(new Set(records.map(j=>j.id)).size,records.length);
     const units=divisions.filter(n=>n.endsWith("科"));
     assert.equal(units.length,8);
-    for(const [years,total,info] of [["1m",25,6],["3m",57,13],["6m",127,36],["1",238,64],["3",328,88],["5",377,98],["10",499,106],["all",525,107]]){
+    for(const [years,total,info] of [["1m",27,6],["3m",70,14],["6m",180,46],["1",382,100],["3",806,168],["5",1332,265],["10",2828,393],["all",3023,421]]){
         const data=annualRecords(years);
         assert.equal(data.length,total);
         assert.equal(data.filter(j=>j.qualKey.includes("資訊")).length,info);
@@ -55,7 +55,7 @@ test("八個期間的全局、各科與未載科別的筆數符合職缺列表",
 
 test("各期間依公告日期計算，十年與全部涵蓋不同的 2016 年公告",()=>{
     assert.deepEqual([starts["1m"],starts["3m"],starts["6m"],starts["10"],starts.all],
-        ["2026-11-09","2026-09-09","2026-06-09","2016-12-09","2016-01-01"]);
+        ["2026-11-14","2026-09-14","2026-06-14","2016-12-14","2016-01-01"]);
     assert.ok(!annualRecords("3m").some(j=>j.id==="185927"));
     assert.ok(annualRecords("6m").some(j=>j.id==="185927"));
     assert.ok(annualRecords("all").some(j=>j.id==="84417" && j.qualKey.includes("資訊")));
@@ -150,7 +150,7 @@ test("切換快照後，原先的查詢與期間不受影響",()=>{
     assert.equal(next.overviewHash["1m"],"#recent");
     assert.equal(next.starts["1m"],"2027-01-28");
     assert.equal(next.findResults(defaults).visible.length,0);
-    assert.equal(catalog.starts["1m"],"2026-11-09");
+    assert.equal(catalog.starts["1m"],"2026-11-14");
     assert.equal(catalog.findResults(defaults).visible.length,6);
     assert.throws(()=>createCatalog({report,jobs:[jobs[0],jobs[0]]}),/識別碼/);
 });

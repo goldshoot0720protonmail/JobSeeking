@@ -7,6 +7,7 @@ import {
 import {BureauNotices, JobDetail, JobList, Modal, Overview, Select, TextFilter} from "./components.jsx";
 import {day,defaults,unknown} from "./model.js";
 import {syncTime} from "./jobSync.js";
+import {useHistory} from "./useHistory.js";
 import {startJobData} from "./jobData.js";
 import brand from "./brand.svg";
 import "./style.css";
@@ -179,16 +180,26 @@ function ViewSwitch({view,setView}){
     </div>;
 }
 
-function App({catalog,syncStatus,retry}){
+function ArchiveStatus({retry,detail=false}){
+    return <div className="shell empty">
+        {retry?<><p role="alert">歷史職缺載入不完整，請重新載入後再查詢。</p>
+            <button type="button" className="secondary" onClick={retry}>重新載入歷史職缺</button></>:
+            <p role="status">正在載入歷史職缺…</p>}
+        {detail && <a href="#list">返回職缺列表</a>}
+    </div>;
+}
+
+function App({catalog:base,syncStatus,retry}){
+    const [f,setFilters]=useState(base.readFilters);
+    const [hash,setHash]=useState(location.hash);
+    const [saved,setSaved]=useState(readSaved);
+    const {catalog,loading,retryHistory}=useHistory(base,f,hash,saved);
     const {areas,asOf,byId,changeFilters,divisions,filterUrl,findResults,isBureau,lastSyncedAt,overviewHash,
         periods,readFilters,records}=catalog;
     const areaOptions=useMemo(()=>[["","全部地點"],...["桃園市",...areas.filter(x=>x!=="桃園市")].map(a=>[a,a])],[areas]);
-    const [f,setFilters]=useState(readFilters);
     const [noticeFilters,setNoticeFilters]=useState({phase:"全部",query:"",page:1});
-    const [hash,setHash]=useState(location.hash);
     const [sources,setSources]=useState(false);
     const [view,setView]=useState("list");
-    const [saved,setSaved]=useState(readSaved);
     const [bookmarkPage,setBookmarkPage]=useState(1);
     const removedAt=useRef(null);
     useEffect(()=>{
@@ -290,7 +301,7 @@ function App({catalog,syncStatus,retry}){
         if(section==="overview" || (!hash && params.get("view")==="units")){
             document.getElementById("unitOverview")?.scrollIntoView({block:"start"});
         }
-    },[hash]);
+    },[hash,loading]);
     function apply(next,route="#list"){
         setFilters(next);setHash(route);
         try {history.replaceState(null,"",filterUrl(next,route));} catch { /* Standalone files can restrict changes to the query string. */ }
@@ -318,19 +329,21 @@ function App({catalog,syncStatus,retry}){
     ])];
     return <>
         <a className="skip" href="#content" onClick={e=>{e.preventDefault();document.getElementById("content").focus();}}>跳至主要內容</a>
-        <SiteHeader page={id?previousPage.current:section} overviewUrl={overviewUrl} onSources={()=>setSources(true)} savedCount={bookmarks.length}/>
+        <SiteHeader page={id?previousPage.current:section} overviewUrl={overviewUrl} onSources={()=>setSources(true)} savedCount={saved.size}/>
         <main id="content" tabIndex={-1} onClick={rememberJobLink}>
             {temporary && <p className="shell note" role="status">瀏覽器未允許儲存，收藏只會保留到本頁關閉或重新整理。</p>}
             {section==="notices"?<BureauNotices jobs={records} filters={noticeFilters} setFilters={setNoticeFilters}/>:
+             id && loading?<ArchiveStatus retry={retryHistory} detail/>:
              id?<JobDetail job={job} filters={f}
                  saved={saved.has(id)} onSave={toggleSaved} from={previousPage.current}/>:<>
                 {!savedPage && <Intro asOf={asOf} lastSyncedAt={lastSyncedAt} syncStatus={syncStatus} retry={retry}/>}
                 <div className="shell">
-                    {savedPage?<div className="saved-head"><h1>我的收藏</h1><p>已收藏 {bookmarks.length} 筆職缺，僅儲存在此瀏覽器。</p></div>:
+                    {savedPage?<div className="saved-head"><h1>我的收藏</h1><p>已收藏 {saved.size} 筆職缺，僅儲存在此瀏覽器。</p></div>:
                         <Filters catalog={catalog} filters={f} showUnits={showUnits} areaOptions={areaOptions} unitOptions={unitOptions}
                             change={change} clear={clear} onSearch={()=>{apply({...f,p:1},"#results"); if(hash==="#results") requestAnimationFrame(focusResults);}}/>}
                     <section className="results" id="results" aria-labelledby="resultsTitle" ref={heading} tabIndex={-1}>
                         <h2 id="resultsTitle" className="sr-only">職缺列表</h2>
+                        {loading?<ArchiveStatus retry={retryHistory}/>:<>
                         <div className="result-head">
                             {savedPage?<h2>收藏職缺</h2>:<>
                                 <div className="tabs" role="group" aria-label="公告狀態">
@@ -361,6 +374,7 @@ function App({catalog,syncStatus,retry}){
                                         <><p>可試著縮短關鍵字或放寬篩選條件。</p><button className="secondary" onClick={clear}>還原預設篩選</button></>}
                                 </>}
                         </div>}
+                        </>}
                     </section>
                     {showUnits && !savedPage && <Overview catalog={catalog} years={f.years} query={f.q.trim()||defaults.q} setYears={selectPeriod}
                         onDrillDown={openDepartment} periodAnchor={f.years==="5"?undefined:overviewHash[f.years].slice(1)}/>}

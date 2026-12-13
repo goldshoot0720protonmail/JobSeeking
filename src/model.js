@@ -156,7 +156,7 @@ export function createCatalog({jobs,report}) {
     }
 
     return {
-        asOf,lastSyncedAt,starts,periodOptions,periods,overviewHash,
+        report,asOf,lastSyncedAt,starts,periodOptions,periods,overviewHash,
         agencies,titles,divisions,areas,records,byId,
         isBureau,changeFilters,readFilters,filterUrl,findResults,annualRecords,summarize
     };

@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../src/jobs.json" LogicalName="jobs.json" />
+    <EmbeddedResource Include="../../src/history/*.json.gz" LogicalName="history.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="../../src/report.json" LogicalName="report.json" />
     <EmbeddedResource Include="../../名單/*.json" LogicalName="rosters.meta.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="../../名單/*.pdf" LogicalName="rosters.pdf.%(Filename)%(Extension)" WithCulture="false" />
