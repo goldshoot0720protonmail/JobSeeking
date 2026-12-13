@@ -77,6 +77,13 @@ test("同步保留公告識別碼與人工核對，撤下的職缺轉為歷史",
     assert.equal(periodStart("2024-03-31","1m"),"2024-02-29");
 });
 
+test("同步收錄其他機關公告超過一年的當期職缺，排除尚未公告的資料",()=>{
+    const row={id:"g1",org:"南投縣政府衛生局",title:"醫師",start:"2024-03-06",end:"2026-12-31",current:true};
+    const rows=[row,{...row,id:"g2",start:"2026-12-15"}];
+    const next=mergeFeed({jobs:[],report},{date:"2026-12-14",rows},"2026-12-14T01:00:00Z");
+    assert.deepEqual(next.jobs.map(j=>j.id),["g1"]);
+});
+
 test("同一批清單或較舊的同步不重建索引，時間依實際時刻比較",()=>{
     const current={jobs:[{id:"kept",current:true}],report:{asOf:"2026-12-09",lastSyncedAt:"2026-12-09T08:00:00+08:00",ranges:[]}};
     const feed={date:"2026-12-09",rows:[]};

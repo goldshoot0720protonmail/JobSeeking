@@ -11,8 +11,8 @@ import {startJobData} from "./jobData.js";
 import brand from "./brand.svg";
 import "./style.css";
 
-const AgencyOptions=React.memo(function AgencyOptions({agencies}){
-    return <datalist id="agencies">{agencies.map(a=><option value={a} key={a}/>)}</datalist>;
+const Suggestions=React.memo(function Suggestions({id,values}){
+    return <datalist id={id}>{values.map(value=><option value={value} key={value}/>)}</datalist>;
 });
 
 const pageSize=25;
@@ -132,7 +132,7 @@ function Intro({asOf,lastSyncedAt,syncStatus,retry}){
 }
 
 function Filters({catalog,filters:f,showUnits,areaOptions,unitOptions,change,clear,onSearch}){
-    const {agencies,periodOptions,periods}=catalog;
+    const {agencies,titles,periodOptions,periods}=catalog;
     const [expanded,setExpanded]=useState(false);
     function search(e){
         e.preventDefault();
@@ -142,24 +142,26 @@ function Filters({catalog,filters:f,showUnits,areaOptions,unitOptions,change,cle
     return <search className="filters" aria-label="篩選條件">
         <button type="button" className="filter-toggle" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded} aria-controls="filters">
             <SlidersHorizontal size={19}/>篩選條件
-            {!expanded && <span>{[f.org,f.dept,f.area,f.q,showUnits&&periods[f.years]].filter(Boolean).join(" · ")||"全部職缺"}</span>}
+            {!expanded && <span>{[f.title,periods[f.years],f.org,f.dept,f.area,f.q].filter(Boolean).join(" · ")}</span>}
             <ChevronDown size={18}/>
         </button>
         <form id="filters" action="#results" method="get" onSubmit={search}>
             <div className={"filter-fields"+(showUnits?" has-units":"")}>
                 <TextFilter id="org" label="徵才機關" list="agencies" value={f.org} onChange={org=>change({org})} placeholder="輸入機關名稱"/>
-                <AgencyOptions agencies={agencies}/>
+                <Suggestions id="agencies" values={agencies}/>
                 {showUnits && <Select id="dept" label="科別" value={f.dept} options={unitOptions} onChange={dept=>change({dept})}/>}
                 <Select id="area" label="工作地點" value={f.area} options={areaOptions} onChange={area=>change({area})}/>
+                <TextFilter id="title" label="職稱" list="titles" value={f.title} onChange={title=>change({title})} placeholder="輸入職稱"/>
+                <Suggestions id="titles" values={titles}/>
                 <TextFilter id="keyword" name="q" label="條件資格" list="qualificationOptions" value={f.q}
                     onChange={q=>change({q})} placeholder="輸入關鍵字" hint="keywordHint"/>
                 <datalist id="qualificationOptions"><option value="資訊"/></datalist>
-                {showUnits && <Select id="years" label="查詢期間" value={f.years} options={periodOptions} onChange={years=>change({years})}/>}
+                <Select id="years" label="查詢期間" value={f.years} options={periodOptions} onChange={years=>change({years})}/>
             </div>
             <div className="filter-options">
                 <label className="check">
                     <input name="scope" type="checkbox" value="work" checked={f.scope==="work"} onChange={e=>change({scope:e.target.checked?"work":""})}/>
-                    也搜尋職稱與工作項目
+                    資格關鍵字也查職稱與工作項目
                 </label>
                 <span className="hint" id="keywordHint"><CircleHelp size={15}/>多個關鍵字以空格分隔，須全部符合</span>
                 <button className="clear" type="button" onClick={clear} title="還原預設條件"><RotateCcw size={15}/>重設篩選</button>
@@ -202,13 +204,13 @@ function App({catalog,syncStatus,retry}){
     const id=hash.startsWith("#job=")?hash.slice(5):"";
     const job=byId.get(id);
     const showUnits=isBureau(f.org);
-    const overviewUrl=showUnits?overviewHash[f.years]:filterUrl({...defaults,q:f.q},overviewHash[defaults.years]).href;
+    const overviewUrl=showUnits?overviewHash[f.years]:filterUrl({...defaults,q:f.q,years:f.years},overviewHash[f.years]).href;
     const savedPage=hash==="#saved";
     const section=hash==="#official-notices"?"notices":savedPage?"saved":Object.values(overviewHash).includes(hash)?"overview":"list";
-    const {org,area,q,dept,years,status,sort,scope}=f;
+    const {org,area,title,q,dept,years,status,sort,scope}=f;
     const {visible,statusCounts,unitCounts}=useMemo(
-        ()=>findResults({org,area,q,dept,years,status,sort,scope}),
-        [findResults,org,area,q,dept,years,status,sort,scope]
+        ()=>findResults({org,area,title,q,dept,years,status,sort,scope}),
+        [findResults,org,area,title,q,dept,years,status,sort,scope]
     );
     const bookmarks=useMemo(()=>Array.from(saved,key=>byId.get(key)).filter(Boolean),[saved,byId]);
     const list=savedPage?bookmarks:visible;
@@ -352,7 +354,12 @@ function App({catalog,syncStatus,retry}){
                             page={savedPage?bookmarkPage:f.p} pageSize={pageSize} onPage={paginate}/>
                         {!list.length && <div className="empty">
                             {savedPage?<><Bookmark/><h3>還沒有收藏職缺</h3><p>點選職缺旁的書籤即可收藏。</p><a href="#list" className="primary">查詢職缺</a></>:
-                                <><SearchX/><h3>沒有符合條件的職缺</h3><p>可試著縮短關鍵字或放寬篩選條件。</p><button className="secondary" onClick={clear}>還原預設篩選</button></>}
+                                <><SearchX/><h3>沒有符合條件的職缺</h3>
+                                    {title.trim() && (org.trim() || q.trim()) ?
+                                        <><p>保留職稱、地點、查詢期間與公告狀態，放寬其他條件。</p>
+                                            <button className="secondary" onClick={()=>change({org:"",q:"",scope:""})}>不限機關與資格</button></> :
+                                        <><p>可試著縮短關鍵字或放寬篩選條件。</p><button className="secondary" onClick={clear}>還原預設篩選</button></>}
+                                </>}
                         </div>}
                     </section>
                     {showUnits && !savedPage && <Overview catalog={catalog} years={f.years} query={f.q.trim()||defaults.q} setYears={selectPeriod}

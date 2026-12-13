@@ -19,9 +19,10 @@ internal sealed partial class JobView : UserControl
     private readonly SavedJobs saved;
     private readonly TextBox agency = new() { PlaceholderText = "輸入機關名稱" };
     private readonly TextBox area = new() { PlaceholderText = "全部地點" };
+    private readonly TextBox jobTitle = new() { PlaceholderText = "輸入職稱" };
     private readonly TextBox keyword = new() { PlaceholderText = "輸入關鍵字" };
     private readonly ComboBox period = new(), department = new(), sort = new();
-    private readonly CheckBox work = new() { Content = "也搜尋職稱與工作項目", Foreground = Text, FontSize = 14 };
+    private readonly CheckBox work = new() { Content = "資格關鍵字也查職稱與工作項目", Foreground = Text, FontSize = 14 };
     private readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Border header = new() { Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1) };
     private readonly StackPanel home = new(), results = new(), overview = new();
@@ -69,7 +70,7 @@ internal sealed partial class JobView : UserControl
         department.ItemsSource = new[] { "全部科別" }.Concat(catalog.Units).Append(Catalog.Unknown).ToArray();
         inputs = [
             Field("徵才機關", agency), Field("科別", department), Field("工作地點", area),
-            Field("條件資格", keyword), Field("查詢期間", period)
+            Field("職稱", jobTitle), Field("條件資格", keyword), Field("查詢期間", period)
         ];
         StyleField(sort, "職缺排序");
         sort.FontSize = 14;
@@ -107,7 +108,7 @@ internal sealed partial class JobView : UserControl
         scroll.Content = home;
         ConfigureLayout(1080);
         Reset();
-        foreach (var box in new[] { agency, area, keyword }) box.TextChanging += (_, _) => Change();
+        foreach (var box in new[] { agency, area, jobTitle, keyword }) box.TextChanging += (_, _) => Change();
         foreach (var combo in new[] { period, department, sort }) combo.SelectionChanged += (_, _) => Change();
         work.IsCheckedChanged += (_, _) => Change();
         SizeChanged += (_, e) =>
@@ -186,22 +187,21 @@ internal sealed partial class JobView : UserControl
 
         fields.Children.Clear();
         filterBody.Children.Clear();
-        fields.ColumnDefinitions = new ColumnDefinitions(compact ? "*,*" : tablet ? "*,*,*,*,*,*" : "1.65*,1.28*,1*,1.03*,1.08*,120");
-        fields.RowDefinitions = new RowDefinitions(compact ? "Auto,Auto,Auto" : tablet ? "Auto,Auto" : "Auto");
+        fields.ColumnDefinitions = new ColumnDefinitions(compact ? "*,*" : tablet ? "*,*,*" : "1.65*,1.2*,1*,1.45*,1.03*,1.08*,120");
+        fields.RowDefinitions = new RowDefinitions(compact ? "Auto,Auto,Auto,Auto" : tablet ? "Auto,Auto" : "Auto");
         if (compact)
         {
             Place(fields, inputs[0], 0, 0, 2);
-            for (int i = 1; i < inputs.Length; ++i) Place(fields, inputs[i], (i - 1) % 2, (i + 1) / 2);
-        }
-        else if (tablet)
-        {
-            Place(fields, inputs[0], 0, 0, 3);
-            Place(fields, inputs[1], 3, 0, 3);
-            for (int i = 2; i < inputs.Length; ++i) Place(fields, inputs[i], (i - 2) * 2, 1, 2);
+            Place(fields, inputs[1], 0, 1);
+            Place(fields, inputs[2], 1, 1);
+            Place(fields, inputs[3], 0, 2, 2);
+            Place(fields, inputs[4], 0, 3);
+            Place(fields, inputs[5], 1, 3);
         }
         else
         {
-            for (int i = 0; i < inputs.Length; ++i) Place(fields, inputs[i], i);
+            int columns = tablet ? 3 : inputs.Length;
+            for (int i = 0; i < inputs.Length; ++i) Place(fields, inputs[i], i % columns, i / columns);
         }
         var search = ActionButton("搜尋職缺", () =>
         {
@@ -220,7 +220,7 @@ internal sealed partial class JobView : UserControl
         filterBody.Children.Add(fields);
         filterBody.Children.Add(actions);
         if (tablet) filterBody.Children.Add(search);
-        else Place(fields, search, 5);
+        else Place(fields, search, inputs.Length);
         filterCard.Margin = new Thickness(Gutter, -1, Gutter, 0);
         savedTitle.Margin = new Thickness(Gutter, 22, Gutter, 0);
         listing.Margin = new Thickness(Gutter, 16);
@@ -326,6 +326,7 @@ internal sealed partial class JobView : UserControl
         editing = true;
         agency.Text = Catalog.Bureau;
         area.Text = "桃園市";
+        jobTitle.Text = "";
         keyword.Text = "資訊";
         period.SelectedItem = catalog.Periods.Single(p => p.Key == "1m");
         department.SelectedIndex = sort.SelectedIndex = status = 0;
@@ -345,9 +346,9 @@ internal sealed partial class JobView : UserControl
             return;
         }
         overviewButton.IsVisible = Bureau && !showingSaved;
-        filterSummary.Text = string.Join(" · ", new[] { agency.Text, SelectedDepartment, area.Text, keyword.Text, selected.Label }
+        filterSummary.Text = string.Join(" · ", new[] { jobTitle.Text, selected.Label, agency.Text, SelectedDepartment, area.Text, keyword.Text }
             .Where(s => !string.IsNullOrWhiteSpace(s)));
-        matches = catalog.Search(selected, agency.Text ?? "", area.Text ?? "", SelectedDepartment, keyword.Text ?? "",
+        matches = catalog.Search(selected, agency.Text ?? "", area.Text ?? "", SelectedDepartment, jobTitle.Text ?? "", keyword.Text ?? "",
             byQuota: sort.SelectedIndex == 1, includeWork: work.IsChecked == true);
         RenderPage();
         RenderOverview();

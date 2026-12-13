@@ -117,8 +117,8 @@ button, a, input, select, .jobs li {
 .filters { display: block; position: relative; padding: 23px 26px 17px; box-shadow: 0 5px 18px #2747760b, 0 1px 3px #27477608; border-color: #dce5f2; border-radius: 16px }
 .filter-toggle { display: none }
 .filters form { display: grid; grid-template-columns: minmax(0, 1fr) 144px; gap: 14px 16px; align-items: end }
-.filter-fields { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; align-items: end; min-width: 0 }
-.filter-fields.has-units { grid-template-columns: 1.45fr 1.23fr .96fr 1.04fr 1fr }
+.filter-fields { display: grid; grid-template-columns: 1.4fr .95fr 1.25fr 1fr 1fr; gap: 16px; align-items: end; min-width: 0 }
+.filter-fields.has-units { grid-template-columns: 1.51fr 1.05fr .92fr 1.4fr .96fr 1.04fr; gap: 12px }
 .filter-field { min-width: 0 }
 .filter-field label { display: block; font-size: .94rem; font-weight: 650; margin-bottom: 8px; color: #273a55 }
 .filter-options { grid-area: 2/1/3/-1; display: flex; gap: 21px; align-items: center; color: var(--muted); font-size: .875rem }
@@ -140,6 +140,7 @@ button, a, input, select, .jobs li {
 }
 .select-wrap select { appearance: none; text-overflow: ellipsis }
 .field-control :is(input,select) { padding-left: 39px; font-size: 1rem }
+.field-control input:placeholder-shown { padding-right: 8px }
 :where(.select-wrap,.input-wrap) :is(input,select):hover { border-color: #8ba3c5 }
 :where(.select-wrap,.input-wrap) :is(input,select):focus { border-color: var(--blue); box-shadow: 0 0 0 3px #215ddA1a; outline-offset: 2px }
 .input-wrap input::-webkit-calendar-picker-indicator { display: none!important }
@@ -417,20 +418,22 @@ dialog:has(.tour-player) .dialog-head {
   .intro::before { background-size: 1800px auto; background-position: center calc(100% + 15px); mask-image: linear-gradient(90deg,transparent,black 16%,black 84%,transparent) }
   .intro .shell { min-height: 198px }
 }
-@media (max-width: 1250px) {
-  .shell { width: calc(100% - 80px) }
+@media (max-width: 1320px) {
+  .shell { width: min(1200px, calc(100% - 80px)) }
   .filters form { grid-template-columns: minmax(0,1fr) 124px; gap: 12px }
   .filter-fields { gap: 12px }
   .filters { padding-inline: 22px }
-  .filter-fields.has-units { grid-template-columns: 1.5fr 1.28fr 1fr 1fr 1.1fr }
+  .has-units .field-control > svg:first-child { display: none }
+  .has-units .field-control :is(input,select) { padding-left: 11px; padding-right: 29px }
 }
 @media (max-width: 1150px) {
   .shell { width: calc(100% - 56px) }
   .intro::before { background-size: 1360px auto; background-position-x: 46% }
   .intro .shell { min-height: 153px }
-  .filter-fields.has-units { grid-template-columns: 1.54fr 1.25fr .95fr 1fr 1.05fr }
-  .has-units .field-control > svg:first-child { display: none }
-  .has-units .field-control :is(input,select) { padding-left: 11px; padding-right: 29px }
+  .filters form { grid-template-columns: minmax(0,1fr) 126px; gap: 9px 16px; align-items: center }
+  .filter-fields { grid-column: 1/-1 }
+  .filter-options { grid-area: 2/1 }
+  .filters .primary { grid-area: 2/2; min-height: 42px }
   .mast-inner { gap: 35px }
   .main-nav { gap: 24px }
   .job-title h3 { font-size: 1.1rem }
@@ -443,15 +446,17 @@ dialog:has(.tour-player) .dialog-head {
   .intro::before { background-size: 1200px auto; background-position-x: 40% }
   .intro .shell { min-height: 144px }
   .intro h1 { font-size: 2.05rem }
-  .filters form { grid-template-columns: minmax(0,1fr) 126px; gap: 9px 16px; align-items: center }
-  .filter-fields { grid-column: 1/-1 }
-  .filter-options { grid-area: 2/1 }
-  .filters .primary { grid-area: 2/2; min-height: 42px }
   .filter-options .hint { font-size: .79rem }
   .filters { padding: 17px 18px 14px }
-  .filter-fields.has-units { grid-template-columns: 1.36fr 1.15fr .8fr .8fr .93fr; gap: 9px }
+  .filter-fields.has-units { gap: 9px }
   .field-control :is(input,select) { font-size: .9rem }
   .jobs.grid { gap: 12px }
+}
+@media (max-width: 960px) {
+  .filter-fields,.filter-fields.has-units { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 14px }
+  .filter-fields:where(:not(.has-units)) .filter-field:has(#org) { grid-column: span 2 }
+  .has-units .field-control > svg:first-child { display: block }
+  .has-units .field-control :is(input,select) { padding-left: 39px }
 }
 @media (max-width: 875px) {
   .shell { width: calc(100% - 40px) }
@@ -464,11 +469,6 @@ dialog:has(.tour-player) .dialog-head {
   .sync-period { font-size: .82rem; gap: 10px }
   .sync-period span + span::before { margin-right: 3px }
   .filters form { grid-template-columns: minmax(0,1fr) 124px }
-  .filter-fields.has-units { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 10px 14px }
-  .has-units .filter-field { grid-column: span 2 }
-  .has-units .filter-field:has(#org,#dept) { grid-column: span 3 }
-  .has-units .field-control > svg:first-child { display: block }
-  .has-units .field-control :is(input,select) { padding-left: 39px }
   .filter-options { gap: 10px 16px; flex-wrap: wrap }
   .filter-options .hint { display: none }
   .tabs { gap: 21px }
@@ -512,10 +512,7 @@ dialog:has(.tour-player) .dialog-head {
   .filters form { padding: 0 14px 16px; grid-template-columns: 1fr; row-gap: 14px }
   .filter-fields,.filter-fields.has-units { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
   .filter-fields .filter-field { grid-column: auto }
-  .filter-fields .filter-field:has(#org,#dept) { grid-column: 1/-1 }
-  .filter-fields.has-units .filter-field:has(#keyword) { grid-column: 1/-1 }
-  .filter-fields.has-units .filter-field:has(#dept) { grid-column: auto }
-  .filter-fields.has-units .filter-field:has(#years) { grid-column: 1/-1 }
+  .filter-fields .filter-field:has(#org),.filter-fields.has-units .filter-field:has(#title) { grid-column: 1/-1 }
   .filters .primary,.filter-options { grid-area: auto; min-height: 0 }
   .filter-options { font-size: .82rem; gap: 5px 12px }
   .filter-options .hint { display: flex; width: 100%; font-size: .8rem }
@@ -575,7 +572,7 @@ dialog:has(.tour-player) .dialog-head {
   .footer button { margin-inline: 0 auto }
   .footer p { flex-basis: 100% }
 }
-@media (max-width: 440px) {
+@media (max-width: 450px) {
   .intro::before { background-size: 795px auto; background-position-x: 60%; mask-image: linear-gradient(90deg,transparent 37%,black 57%) }
   .intro .shell { min-height: 141px; padding: 16px 0 23px }
   .intro h1 { font-size: 1.51rem }

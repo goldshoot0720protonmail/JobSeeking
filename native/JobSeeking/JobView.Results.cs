@@ -325,6 +325,7 @@ internal sealed partial class JobView
     {
         editing = true;
         department.SelectedItem = unit == "" ? "全部科別" : unit;
+        jobTitle.Text = "";
         keyword.Text = query;
         area.Text = "";
         work.IsChecked = false;

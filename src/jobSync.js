@@ -109,7 +109,7 @@ export function isNewerReport(next,previous) {
 export function mergeFeed(previous,feed,completedAt){
     if(feed.date<previous.report.asOf) throw Error("來源資料日期早於現有資料");
     if(!isNewerReport({asOf:feed.date,lastSyncedAt:completedAt},previous.report)) return previous;
-    const starts=periodStart(feed.date,"1");
+    const starts=periodStart(feed.date,"all");
     const byWork=new Map();
     const jobs=new Map();
     for(const job of previous.jobs){
@@ -119,7 +119,7 @@ export function mergeFeed(previous,feed,completedAt){
     }
     for(const row of feed.rows){
         const old=byWork.get(row.id) || jobs.get(row.id);
-        if(row.start>feed.date || (row.start<starts && row.org!==bureau && !old)) continue;
+        if(row.start>feed.date || row.start<starts) continue;
         const job={...old,...row,id:old?.id??row.id,url:old?.url??row.url};
         if(old?.url && old.url!==row.url) job.official=row.url;
         if(old?.reserveLimit && old.reserve) job.reserve=old.reserve;

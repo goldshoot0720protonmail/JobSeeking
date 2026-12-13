@@ -18,6 +18,19 @@ function render(component,job,filters) {
     return renderToStaticMarkup(createElement(component,{job,filters}));
 }
 
+test("職稱欄只標示職稱，與延伸搜尋交疊時仍保留原文，收藏不帶入篩選",()=>{
+    const title="約用資訊工程師";
+    const job={...catalog.byId.get("197945"),title,label:title,qual:title,duties:title};
+    const filters={...defaults,title:" 資訊工程師 ",q:""};
+    for(const component of [JobRow,JobDetail]){
+        const html=render(component,job,filters);
+        assert.deepEqual(html.match(/<mark>.*?<\/mark>/g),["<mark>資訊工程師</mark>"]);
+        const extended=render(component,job,{...filters,q:"約用資訊",scope:"work"});
+        assert.ok(extended.includes("<mark>約用資訊工程師</mark>"));
+    }
+    assert.doesNotMatch(renderToStaticMarkup(createElement(JobDetail,{job,filters,from:"saved"})),/<mark>/);
+});
+
 test("延伸搜尋的列表及詳情會標示分別符合資格、職稱與工作項目的關鍵字",()=>{
     const filters={...defaults,q:"資訊 研究助理 風險",scope:"work"};
     const [job]=catalog.findResults(filters).visible;

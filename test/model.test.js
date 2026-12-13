@@ -95,6 +95,40 @@ test("同一頁的各科選項與狀態筆數依其餘條件分別統計，跨�
     });
 });
 
+test("職稱以單一片語比對完整或部分名稱，能搭配資格、地點與報名狀態",()=>{
+    const base={org:"桃園市龜山區公所",area:"桃園市",start:"2026-12-01",end:"2026-12-17",current:true,qual:"資訊相關科系"};
+    const local=createCatalog({report,jobs:[
+        {...base,id:"a",title:"工程助理"},
+        {...base,id:"b",title:"工程助理（Ａ 組）",current:false},
+        {...base,id:"c",title:"約用資訊工程師",org:"衛生福利部桃園療養院"},
+        {...base,id:"d",title:"技士",label:"工程助理",qual:"工程助理 資訊",duties:"工程助理"},
+        {...base,id:"e",title:"工程助理",qual:"土木"},
+        {...base,id:"f",title:"工程助理",area:"新北市"}
+    ]});
+    const filters={...defaults,org:"",title:" 工程助理 ",status:"open"};
+    const results=local.findResults(filters);
+    assert.deepEqual(results.visible.map(j=>j.id),["a"]);
+    assert.deepEqual(results.statusCounts,{all:2,open:1,past:1});
+    const ids=values=>local.findResults({...filters,...values}).visible.map(j=>j.id).sort();
+    assert.deepEqual(ids({title:"約用資訊工程師"}),["c"]);
+    assert.deepEqual(ids({title:"工程"}),["a","c"]);
+    assert.deepEqual(ids({q:"",scope:"work"}),["a","e"]);
+    assert.deepEqual(ids({title:"助理(a 組)",status:"all"}),["b"]);
+    assert.deepEqual(ids({title:"工程 助理"}),[]);
+});
+
+test("不限機關及指定其他機關時，單一職稱可依公告起日切換全部八種期間",()=>{
+    const base={org:"桃園市龜山區公所",area:"桃園市",title:"工程助理",qual:"資訊",end:asOf};
+    const local=createCatalog({report,jobs:Object.values(starts).map(start=>({...base,id:start,start}))});
+    for(const org of ["",base.org]) for(const [years] of local.periodOptions){
+        const filters={...defaults,org,years,title:"工程助理"};
+        const url=local.filterUrl(filters,"#results","https://example.org/");
+        assert.deepEqual(local.readFilters(url),filters);
+        const expected=Object.values(starts).filter(start=>start>=starts[years]);
+        assert.deepEqual(local.findResults(filters).visible.map(j=>j.start).sort(),expected.sort());
+    }
+});
+
 test("網址還原保留查詢、頁碼與統計錨點，移除其他機關無法操作的科別",()=>{
     const base="https://example.org/";
     const filters={...defaults,years:"5",dept:"健康促進科",area:"",q:"公衛 資訊",scope:"work",p:3};
@@ -105,7 +139,8 @@ test("網址還原保留查詢、頁碼與統計錨點，移除其他機關無�
     url.searchParams.set("org","教育部");
     const other=catalog.readFilters(url);
     assert.equal(other.dept,"");
-    assert.equal(other.years,"1");
+    assert.equal(other.years,"10");
+    assert.equal(catalog.readFilters(new URL("?org=&q=&years=1#list",base)).years,"1");
     assert.deepEqual(catalog.readFilters(new URL("?dept=x&status=x&p=-1&sort=x&scope=x&years=x",base)),defaults);
 });
 
@@ -133,11 +168,12 @@ test("各科統計與點選後的資格搜尋共用多詞比對，涵蓋全局�
     }
 });
 
-test("調整篩選回到第一頁，換頁保留條件，切換機關會重設科別與期間",()=>{
+test("調整篩選回到第一頁，換頁保留條件，切換機關只重設科別並保留期間",()=>{
     const initial={...defaults,dept:"健康促進科",years:"5",p:4};
     const edited=catalog.changeFilters(initial,{q:"護理"});
     assert.deepEqual(edited,{...initial,q:"護理",p:1});
     assert.deepEqual(catalog.changeFilters(edited,{p:2}),{...edited,p:2});
-    assert.deepEqual(catalog.changeFilters(initial,{org:"教育部"}),{...defaults,org:"教育部",years:"1"});
+    assert.deepEqual(catalog.changeFilters(initial,{title:"研究助理"}),{...initial,title:"研究助理",p:1});
+    assert.deepEqual(catalog.changeFilters(initial,{org:"教育部"}),{...defaults,org:"教育部",years:"5"});
     assert.equal(initial.p,4);
 });

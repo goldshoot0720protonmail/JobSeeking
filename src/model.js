@@ -1,6 +1,6 @@
 export const bureau = "桃園市政府衛生局";
 export const unknown = "科別未載明";
-export const defaults = {org:bureau, area:"桃園市", q:"資訊", dept:"", years:"1m", status:"all", sort:"deadline", scope:"", p:1};
+export const defaults = {org:bureau, area:"桃園市", title:"", q:"資訊", dept:"", years:"1m", status:"all", sort:"deadline", scope:"", p:1};
 export const normalize = value => (value || "").normalize("NFKC").toLowerCase().replaceAll("臺","台");
 export const day = value => !value ? "未載明" : value.startsWith("2910") ? "未定" : value.replaceAll("-","/");
 export const words = q => normalize(q).split(/[\s,，、]+/u).filter(Boolean);
@@ -25,6 +25,7 @@ function indexJob(job,asOf,operatingDate) {
         open:Boolean(job.current && job.start<=asOf && job.end>=asOf),
         distance:job.end && !job.end.startsWith("2910") ? Math.abs(Date.parse(job.end)-operatingDate) : Infinity,
         orgKey:normalize(job.org),
+        titleKey:normalize(job.title),
         qualKey:normalize(job.qual),
         workKey:normalize([job.title,job.label,job.duties].join(" "))
     };
@@ -52,6 +53,7 @@ export function createCatalog({jobs,report}) {
     if(byId.size!==records.length || byId.has(undefined)) throw Error("職缺識別碼不完整");
     const names = values => [...new Set(values)].sort(collator.compare);
     const agencies = names(records.map(job=>job.org));
+    const titles = names(records.map(job=>job.title).filter(Boolean));
     const divisions = names(records.flatMap(job=>job.units));
     const areas = names(records.flatMap(job=>job.locations));
     if(!areas.includes("跨縣市") && records.some(job=>job.locations.length>1)) areas.push("跨縣市");
@@ -65,10 +67,7 @@ export function createCatalog({jobs,report}) {
 
     function changeFilters(current,values) {
         const next = {...current,p:1,...values};
-        if(!isBureau(next.org)) {
-            next.dept="";
-            next.years="1";
-        }
+        if(!isBureau(next.org)) next.dept="";
         return next;
     }
 
@@ -93,7 +92,7 @@ export function createCatalog({jobs,report}) {
         const url = new URL(base);
         url.search="";
         for(const key of Object.keys(defaults)) {
-            if(filters[key]!==defaults[key] || (key==="years" && isBureau(filters.org))) url.searchParams.set(key,filters[key]);
+            if(filters[key]!==defaults[key] || key==="years") url.searchParams.set(key,filters[key]);
         }
         url.hash=hash;
         return url;
@@ -102,6 +101,7 @@ export function createCatalog({jobs,report}) {
     function findResults(filters) {
         const {area,dept,years,scope,status} = filters;
         const org = normalize(filters.org.trim());
+        const title = normalize(filters.title).trim();
         const terms = words(filters.q);
         const source = org===bureauKey ? bureauJobs : records;
         const visible = [];
@@ -109,7 +109,7 @@ export function createCatalog({jobs,report}) {
         const unitCounts = new Map();
         const count = name=>unitCounts.set(name,(unitCounts.get(name)||0)+1);
         for(const job of source) {
-            if(!inPeriod(job,starts[years],asOf) || !job.orgKey.includes(org) || !inArea(job,area)
+            if(!inPeriod(job,starts[years],asOf) || !job.orgKey.includes(org) || !inArea(job,area) || !job.titleKey.includes(title)
                 || !matchesTerms(job,terms,scope==="work")) continue;
             // 科別選單套用狀態，狀態頁籤套用科別。兩者都不應受自己目前的選項限制。
             const active = statusMatch(job,status);
@@ -157,7 +157,7 @@ export function createCatalog({jobs,report}) {
 
     return {
         asOf,lastSyncedAt,starts,periodOptions,periods,overviewHash,
-        agencies,divisions,areas,records,byId,
+        agencies,titles,divisions,areas,records,byId,
         isBureau,changeFilters,readFilters,filterUrl,findResults,annualRecords,summarize
     };
 }

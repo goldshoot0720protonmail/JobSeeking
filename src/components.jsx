@@ -1,6 +1,6 @@
 import React, {useEffect,useMemo,useRef} from "react";
 import {
-    ArrowLeft, Bookmark, Brain, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChartColumn, ClipboardList,
+    ArrowLeft, Bookmark, Brain, BriefcaseBusiness, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChartColumn, ClipboardList,
     ExternalLink, FileText, FlaskConical, HeartPulse, Hospital, Landmark, MapPin, Network,
     Pill, School, Search, ShieldPlus, Stethoscope, Users, X
 } from "lucide-react";
@@ -9,7 +9,7 @@ import {Excerpt,Highlight} from "./searchText.jsx";
 import {jobRosters,noticeRosters,LocalRosterLink} from "./localRosters.jsx";
 import {bureau,day,defaults,normalize,quotaFor,unknown,words} from "./model.js";
 
-const fieldIcons={org:Building2,dept:Network,area:MapPin,keyword:FileText,years:CalendarDays};
+const fieldIcons={org:Building2,dept:Network,area:MapPin,title:BriefcaseBusiness,keyword:FileText,years:CalendarDays};
 export function Select({label,value,options,onChange,id}) {
     const Icon=fieldIcons[id];
     return <div className="filter-field">
@@ -105,6 +105,13 @@ function SaveButton({job,saved,onSave}){
 }
 
 const unfiltered={...defaults,q:"",area:""};
+function highlightTerms(filters){
+    const terms=words(filters.q);
+    const workTerms=filters.scope==="work"?terms:[];
+    const title=normalize(filters.title).trim();
+    return {terms,workTerms,titleTerms:title?[title,...workTerms]:workTerms};
+}
+
 export function JobList({jobs,filters,saved,savedPage,view="list",onSave,page:requested,pageSize,onPage}){
     const pages=Math.max(1,Math.ceil(jobs.length/pageSize));
     const page=Math.min(requested,pages);
@@ -125,8 +132,7 @@ export function JobList({jobs,filters,saved,savedPage,view="list",onSave,page:re
 }
 
 export function JobRow({job,filters,saved,onSave}) {
-    const terms=words(filters.q);
-    const workTerms=filters.scope==="work"?terms:[];
+    const {terms,workTerms,titleTerms}=highlightTerms(filters);
     const units=job.units;
     const division=filters.dept || (units.length>2?units.slice(0,2).join("、")+" 等 "+units.length+" 科":units.join("、")) || unknown;
     const unitLabel=job.org===bureau && job.label===division;
@@ -138,7 +144,7 @@ export function JobRow({job,filters,saved,onSave}) {
             <AgencyIcon job={job} division={division}/>
             <div className="job-info">
                 <div className="job-title">
-                    <h3><Highlight text={job.title} terms={workTerms}/>
+                    <h3><Highlight text={job.title} terms={titleTerms}/>
                         {job.label && !unitLabel && <span className="job-label"><Highlight text={job.label} terms={workTerms}/></span>}</h3>
                     <Badge job={job}/>
                 </div>
@@ -250,8 +256,7 @@ export function JobDetail({job,filters,saved,onSave,from}) {
     const [href,label]=returnLinks[from]||returnLinks.list;
     const back=<a className="back" href={href}><ArrowLeft size={17}/>返回{label}</a>;
     if(!job)return <section className="shell" id="detail">{back}<h1>找不到這筆職缺</h1></section>;
-    const terms=from==="saved" || from==="notices"?[]:words(filters.q);
-    const workTerms=filters.scope==="work"?terms:[];
+    const {terms,workTerms,titleTerms}=highlightTerms(from==="saved" || from==="notices"?unfiltered:filters);
     const multi=job.units.length>1;
     const divisionsText=Object.entries(job.departments||{}).map(([u,n])=>multi && n!=null?u+"（正取 "+n+" 人）":u).join("、");
     const facts=[[multi?"全公告正取名額":"正取名額",job.quota==null?"未載明":job.quota+" 人"],["候補名額",job.reserve?job.reserve+(job.reserveLimit?" 人以內":" 人"):"未載明"],
@@ -261,7 +266,7 @@ export function JobDetail({job,filters,saved,onSave,from}) {
     return <section className="shell" id="detail">{back}
         <article className="detail-card"><header className="detail-top">
         <SaveButton job={job} saved={saved} onSave={onSave}/>
-        <div className="org-line"><Badge job={job}/>{job.org}</div><h1><Highlight text={job.title} terms={workTerms}/></h1>
+        <div className="org-line"><Badge job={job}/>{job.org}</div><h1><Highlight text={job.title} terms={titleTerms}/></h1>
         {job.label && <p><Highlight text={job.label} terms={workTerms}/></p>}</header>
         <div className="detail-body"><dl className="facts">{facts.filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {job.note && <p className="note">{job.note}{job.noteUrl && (job.noteUrl===job.selection?.interviewUrl?
