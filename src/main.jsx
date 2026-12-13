@@ -370,9 +370,10 @@ function App({catalog,syncStatus,retry}){
         <footer className="shell footer"><strong>職缺索引</strong><p>報名時間及資格請以徵才機關簡章為準。</p><button type="button" onClick={()=>{window.scrollTo(0,0);document.querySelector(".brand").focus({preventScroll:true});}}><ArrowUp size={16}/>回到頂端</button></footer>
         {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}>
             <p>資料截至 {day(asOf)}。線上版開啟時同步事求人當期職缺，頁面持續開啟時每小時檢查。衛生局的歷史公告、面試與錄取名單另外核對。</p>
+            <p>查詢期間依公告起日計算，未載起日時採截止日。歷史職缺依公開來源收錄，可能有缺漏。事求人統計在 2023 年 8 月至 2025 年 1 月僅收錄有職系的正式職缺。</p>
             <p>職缺最近同步成功（臺灣時間） {lastSyncedAt?syncTime(lastSyncedAt):"尚無同步紀錄"}</p>
             <p>收件截止依距資料日的天數排序。同日截止時，優先顯示正取名額較多的職缺。選定科別後，跨科聯招顯示該科正取數。</p>
-            <div className="source-links"><a href="https://dgpajobs.talllkai.com/job/" target="_blank" rel="noreferrer">事求人開放資料版</a><a href="https://data.gov.tw/dataset/7229" target="_blank" rel="noreferrer">人事行政總處開放資料</a><a href="https://dph.tycg.gov.tw/News.aspx?n=4221" target="_blank" rel="noreferrer">桃園市政府衛生局徵才公告</a></div>
+            <div className="source-links"><a href="https://dgpajobs.talllkai.com/historyjobs" target="_blank" rel="noreferrer">事求人開放資料版</a><a href="https://www.civilgroup.org/civilservant/dgpadairyreporter.php" target="_blank" rel="noreferrer">事求人統計</a><a href="https://www.publicjob.tw/orgs" target="_blank" rel="noreferrer">事求人徵才網</a><a href="https://data.gov.tw/dataset/7229" target="_blank" rel="noreferrer">人事行政總處開放資料</a><a href="https://dph.tycg.gov.tw/News.aspx?n=4221" target="_blank" rel="noreferrer">桃園市政府衛生局徵才公告</a></div>
         </Modal>}
     </>;
 }

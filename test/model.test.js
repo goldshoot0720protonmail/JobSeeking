@@ -40,7 +40,7 @@ test("八個期間的全局、各科與未載科別的筆數符合職缺列表",
     assert.equal(new Set(records.map(j=>j.id)).size,records.length);
     const units=divisions.filter(n=>n.endsWith("科"));
     assert.equal(units.length,8);
-    for(const [years,total,info] of [["1m",25,6],["3m",56,12],["6m",123,32],["1",226,52],["3",305,65],["5",347,68],["10",468,75],["all",494,76]]){
+    for(const [years,total,info] of [["1m",25,6],["3m",57,13],["6m",127,36],["1",238,64],["3",328,88],["5",377,98],["10",499,106],["all",525,107]]){
         const data=annualRecords(years);
         assert.equal(data.length,total);
         assert.equal(data.filter(j=>j.qualKey.includes("資訊")).length,info);
@@ -176,4 +176,21 @@ test("調整篩選回到第一頁，換頁保留條件，切換機關只重設�
     assert.deepEqual(catalog.changeFilters(initial,{title:"研究助理"}),{...initial,title:"研究助理",p:1});
     assert.deepEqual(catalog.changeFilters(initial,{org:"教育部"}),{...defaults,org:"教育部",years:"5"});
     assert.equal(initial.p,4);
+});
+
+test("桃園市專案管理員依資格和公告期間查詢，保留歷史名額及不同梯次",()=>{
+    const filters={...defaults,org:"",title:"專案管理員",years:"all"};
+    const {visible}=findResults(filters);
+    assert.equal(visible.length,39);
+    for(const [id,end,quota,reserve] of [
+        ["g1120200889","2023-02-08",3,"6"],["g1150402994","2026-04-30",2,"2"],
+        ["med0427","2026-04-27",1,"2"],["g1150703062","2026-07-17",1,"2"]
+    ]){
+        const matches=visible.filter(j=>j.id===id);
+        assert.deepEqual(matches.map(j=>[j.end,j.quota,j.reserve]),[[end,quota,reserve]]);
+        assert.match(matches[0].url,/^https:\/\/www\.(civilgroup\.org|publicjob\.tw)\//);
+        assert.ok(matches[0].contact && matches[0].duties);
+    }
+    assert.equal(catalog.byId.get("med0427").start,"2026-04-22");
+    assert.ok(!findResults({...filters,years:"1"}).visible.some(j=>j.id==="g1120200889"));
 });
