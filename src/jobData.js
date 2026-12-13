@@ -45,6 +45,10 @@ export async function startJobData(render) {
         render(current.catalog,"正在同步職缺…");
         try {
             const feed=await latestFeed(undefined,current.snapshot.report);
+            if(feed.date<current.snapshot.report.asOf) {
+                render(current.catalog,"同步來源日期較早，保留較新的職缺清單",synchronize);
+                return;
+            }
             const snapshot=mergeFeed(current.snapshot,feed,feed.publishedAt || new Date().toISOString());
             if(snapshot!==current.snapshot) {
                 current=prepare(snapshot);

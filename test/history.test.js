@@ -62,8 +62,8 @@ test("桃園市歷史公告各年筆數、來源、識別碼、期間及名額�
     }
     const catalog=createCatalog({jobs:combined,report});
     const ty=combined.filter(j=>j.area.split(" ").includes("桃園市"));
-    assert.equal(ty.length,22340);
-    assert.equal(new Set(ty.map(j=>j.org)).size,566);
+    assert.equal(ty.length,25277);
+    assert.equal(new Set(ty.map(j=>j.org)).size,588);
     assert.equal(ty.filter(j=>j.current).length,228);
     const all={...defaults,org:"",q:"",years:"all"};
     for(const [years] of catalog.periodOptions){
