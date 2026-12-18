@@ -40,13 +40,27 @@ jobs:
           xcrun simctl install "$device" "$app"
           launch="$(xcrun simctl launch --stdout="$RUNNER_TEMP/app.stdout" --stderr="$RUNNER_TEMP/app.stderr" "$device" tw.jobseeking.vacancies)"
           echo "$launch"
-          sleep 8
+          # The first simulator launch includes runtime warm-up and catalog indexing.
+          sleep 35
           xcrun simctl io "$device" screenshot simulator-screen.png
           if ! ps -p "${launch##* }" -o pid=,command=; then
             cat "$RUNNER_TEMP"/app.std* || true
             xcrun simctl spawn "$device" log show --last 2m --style compact --predicate 'process == "JobSeeking.iOS"' | tail -100
             exit 1
           fi
+          # Fail a blank launch screen even if the process stays alive.
+          swift - simulator-screen.png <<'SWIFT'
+          import AppKit
+          let image = NSBitmapImageRep(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))!
+          var blue = 0
+          for x in stride(from: 0, to: image.pixelsWide, by: 10) {
+              for y in stride(from: 0, to: image.pixelsHigh, by: 10) {
+                  if let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                     c.blueComponent - c.redComponent > 0.25 { blue += 1 }
+              }
+          }
+          guard blue > 100 else { fatalError("No app content on simulator") }
+          SWIFT
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('simulator-screen.png') != ''
         with:

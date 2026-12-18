@@ -1,0 +1,46 @@
+name: Android APK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Android toolchain
+        run: |
+          dotnet workload install android
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Package a test APK
+        run: |
+          dotnet publish native/JobSeeking.Android -c Release -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64"
+          cp native/JobSeeking.Android/bin/Release/net10.0-android/publish/*-Signed.apk JobSeeking.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify JobSeeking.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JobSeeking-Android
+          path: JobSeeking.apk
+      - name: Run on Android emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          image="system-images;android-36;google_apis;x86_64"
+          sdkmanager "emulator" "$image"
+          echo no | avdmanager create avd -n test -k "$image" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect &
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          adb install JobSeeking.apk
+          adb shell input keyevent 82
+          adb shell monkey -p tw.jobseeking.vacancies -c android.intent.category.LAUNCHER 1
+          sleep 25
+          adb exec-out screencap -p > android.png
+          adb shell pidof tw.jobseeking.vacancies || { adb logcat -d -t 300; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('android.png') != ''
+        with:
+          name: android-screen
+          path: android.png

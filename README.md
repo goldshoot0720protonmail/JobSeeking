@@ -66,7 +66,7 @@ npm run dev
 
 本機名單及其來源紀錄存放在專案的 `名單/`。更新官方附件時先執行 `python -m pip install pymupdf`，再執行 `python scripts/cache_rosters.py --scan-pages`。腳本檢查檔案格式，網站拒絕存取時會回報該則公告並保留已存檔案。重新建置即可將本機資料夾內的名單包入 App 或網頁。Git 儲存庫提供程式碼，名單檔案保存在本機。
 
-## Windows、Android 與 iOS
+## macOS、Windows、Android 與 iOS
 
 Windows 固定備援從臺灣時間 2026/12/11 13:15 開始，每六小時執行一次。首輪之後依序是 19:15、隔天 01:15、07:15，再回到 13:15。關機錯過排程時，開機補跑以當天第一次開機時間加 30 分鐘為準；若之後才登入，會在登入時檢查並補跑。同日再次開機不會重複補跑。Windows 與雲端共用最近一次成功發布的時間，未滿 6 小時的排程會跳過，跳過或失敗都不會延後下次可執行時間。
 
@@ -76,13 +76,14 @@ Windows 固定備援從臺灣時間 2026/12/11 13:15 開始，每六小時執行
 
 Windows 背景執行紀錄位於 `%LOCALAPPDATA%\JobSeeking\backup.log`。執行 `python scripts/backup_feed.py --dry-run` 可試跑下載、驗證及 Git 推送，正式資料及排程時間不受影響。
 
-三個版本使用 Avalonia 與 .NET 10，共用網頁的公告資料及統計期間。資料內建於 App，可離線查詢。首次開啟與「清除全部篩選」都會回到桃園市政府衛生局、桃園市、資訊、近一個月與第一頁。可直接輸入其他資格關鍵字，再點各科筆數查看職缺。原始公告及科別佐證連結會開啟系統瀏覽器。
+桌面與手機版使用 Avalonia 與 .NET 10，共用網頁的公告資料及統計期間。資料內建於 App，可離線查詢。首次開啟與「清除全部篩選」都會回到桃園市政府衛生局、桃園市、資訊、近一個月與第一頁。可直接輸入其他資格關鍵字，再點各科筆數查看職缺。原始公告及科別佐證連結會開啟系統瀏覽器。
 
 手機可展開「篩選條件」，桌面寬螢幕可切換清單與格狀檢視。可用完整或部分職稱搭配查詢期間篩選，勾選「資格關鍵字也查職稱與工作項目」可擴大資格搜尋範圍。各科統計仍依資格計算，點選筆數會清除職稱並套用該欄的條件。點書籤即可在「我的收藏」離線查看職缺。App 僅在本機保存職缺識別碼，與網頁版的收藏分開。
 
 | 平台 | 建置或啟動 |
 |---|---|
-| Windows | `dotnet run --project native/JobSeeking.Desktop` |
-| Android | 安裝 .NET Android 工作負載、Android SDK 36 和 JDK 17，執行 `dotnet publish native/JobSeeking.Android -c Release`。APK 位於該專案的 `bin/Release/net10.0-android/publish/`。 |
+| macOS | 在 Mac 執行 `scripts/package-macos.sh "$HOME/Desktop/職缺索引.app"`，以 Finder 雙擊自包含的 App。採用本機臨時簽章，目標路徑須尚未存在。 |
+| Windows | `dotnet publish native/JobSeeking.Desktop -c Release -r win-x64 --self-contained`，保留整個 publish 資料夾，雙擊 JobSeeking.Desktop.exe。 |
+| Android | 安裝 .NET Android 工作負載、Android SDK 36 和 JDK 17，執行 `dotnet publish native/JobSeeking.Android -c Release`。也可手動執行 GitHub Actions 的 Android APK 工作流程，取得測試簽章 APK 和模擬器截圖。本機 APK 位於該專案的 `bin/Release/net10.0-android/publish/`。 |
 | iOS 模擬器 | 在搭配相容 Xcode 的 Apple Silicon Mac 安裝 .NET iOS 工作負載，執行 `dotnet build native/JobSeeking.iOS -r iossimulator-arm64 -t:Run`。GitHub Actions 的 iOS simulator 工作流程也可手動建置並測試啟動。 |
 | iPhone | 在 Mac 以自己的 Apple 開發團隊簽署識別碼、App ID 與描述檔發行，執行 `dotnet publish native/JobSeeking.iOS -c Release -r ios-arm64 -p:ArchiveOnBuild=true`。 |
