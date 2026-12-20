@@ -52,6 +52,31 @@ try
     var path = Path.Combine(directory.FullName, "cache.gz");
     updated.Save(path);
     if (Search(initial.Restore(path)).Single().Id != row.Id) throw new Exception("離線快取錯誤");
+
+    SavedJobs Reopen() => new(directory.FullName);
+    if (initial.Bookmarks(Reopen()).Length != 0) throw new Exception("未加入收藏時清單應為空白");
+    var saved = Reopen();
+    saved.Toggle(row);
+    if (changed.Bookmarks(saved).Single().Quota() != 3 || initial.Restore(path).Bookmarks(Reopen()).Single().Quota() != 2)
+        throw new Exception("收藏未反映同步或離線快取的內容");
+
+    // Legacy files keep one ID per line. Both archive ID formats are still in use.
+    var bookmarkPath = Path.Combine(directory.FullName, "bookmarks.txt");
+    File.WriteAllLines(bookmarkPath, ["g1050100112", "", "h2017-70768", row.Id, row.Id, "missing"]);
+    saved = Reopen();
+    var bookmarks = updated.Bookmarks(saved);
+    if (saved.Ids.Count != 4 || !bookmarks.Select(j => j.Id).SequenceEqual([row.Id, "h2017-70768", "g1050100112"]))
+        throw new Exception("收藏應依加入順序由新到舊顯示，排除重複或缺少的職缺");
+    saved.Toggle(bookmarks[2]);
+    if (updated.Bookmarks(Reopen()).Length != 2) throw new Exception("移除收藏後重開仍顯示舊職缺");
+    saved.Toggle(bookmarks[2]);
+    if (!updated.Bookmarks(Reopen()).Select(j => j.Id).SequenceEqual(["g1050100112", row.Id, "h2017-70768"]) ||
+        !File.ReadAllLines(bookmarkPath).Contains("missing"))
+        throw new Exception("重新收藏應排到最前，且保留這次沒有資料的識別碼");
+    var reposted = initial.Merge(xml.Replace("99999999999", "1050100112"));
+    var latest = reposted.Bookmarks(Reopen()).Single(j => j.Id == "g1050100112");
+    if (!latest.IsOpen || latest.Text("title") != "測試") throw new Exception("重新刊登的職缺應顯示最新公告");
+
     // A valid gzip and a plausible row count do not guarantee a usable catalog.
     JsonNode cache;
     using (var input = new GZipStream(File.OpenRead(path), CompressionMode.Decompress))

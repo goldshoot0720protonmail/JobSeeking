@@ -14,6 +14,13 @@ internal sealed partial class JobView
     {
         ordered = showingSaved ? catalog.Bookmarks(saved)
             : status == 0 ? matches : matches.Where(job => job.IsOpen == (status == 1)).ToArray();
+        if (showingSaved)
+        {
+            var missing = saved.Ids.Count - ordered.Length;
+            savedSummary.Text = missing > 0
+                ? $"有 {missing} 筆職缺暫時無法顯示，已在此裝置保留收藏。"
+                : ordered.Length == 0 ? "收藏只會儲存在此裝置。" : "最新收藏排在最前面。收藏只會儲存在此裝置。";
+        }
         page = Math.Clamp(page, 0, Math.Max(0, (ordered.Length - 1) / PageSize));
         RenderToolbar();
         results.Children.Clear();
@@ -22,7 +29,12 @@ internal sealed partial class JobView
         {
             var empty = new StackPanel { Spacing = 9, HorizontalAlignment = HorizontalAlignment.Center };
             empty.Children.Add(Icon(showingSaved ? BookmarkIcon : SearchIcon, Blue, 28));
-            empty.Children.Add(Heading(showingSaved ? "還沒有收藏職缺" : "沒有符合條件的職缺"));
+            var message = showingSaved
+                ? saved.Ids.Count == 0 ? "還沒有收藏職缺" : "暫時沒有可顯示的收藏"
+                : "沒有符合條件的職缺";
+            empty.Children.Add(Heading(message));
+            if (showingSaved && saved.Ids.Count == 0)
+                empty.Children.Add(Label("點選職缺右側的書籤即可收藏。", 14, Muted));
             var button = showingSaved ? ActionButton("返回職缺查詢", () => ShowSaved(false)) : ActionButton("還原預設篩選", Reset);
             button.HorizontalAlignment = HorizontalAlignment.Center;
             empty.Children.Add(button);
@@ -61,6 +73,14 @@ internal sealed partial class JobView
         JumpTo(toolbar);
     }
 
+    private Border CountBadge(int count, bool selected) => new()
+    {
+        Padding = new Thickness(compact ? 4 : 7, 1),
+        CornerRadius = new CornerRadius(10),
+        Background = selected ? Brush.Parse("#DBE8FF") : Brush.Parse("#E6EBF3"),
+        Child = Label(count.ToString(), 12, selected ? Blue : Muted, true)
+    };
+
     private void RenderToolbar()
     {
         toolbar.Children.Clear();
@@ -84,13 +104,7 @@ internal sealed partial class JobView
                     page = 0;
                     RenderPage();
                 });
-                var count = new Border
-                {
-                    Padding = new Thickness(compact ? 4 : 7, 1),
-                    CornerRadius = new CornerRadius(10),
-                    Background = selected ? Brush.Parse("#DBE8FF") : Brush.Parse("#E6EBF3"),
-                    Child = Label(counts[i].ToString(), 12, selected ? Blue : Muted, true)
-                };
+                var count = CountBadge(counts[i], selected);
                 button.Content = Row(compact ? 3 : 7, Label(title, compact ? 13 : 16, selected ? Blue : Muted, true), count);
                 button.Padding = new Thickness(compact ? 3 : 5, 4);
                 button.CornerRadius = default;
@@ -136,6 +150,7 @@ internal sealed partial class JobView
             saved.Toggle(job);
             warning.IsVisible = saved.Temporary;
             Update();
+            if (detail == null) UpdateSavedButton();
             if (showingSaved && detail == null) RenderPage();
         };
         return button;

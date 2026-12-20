@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="../JobSeeking/Catalog*.cs;../JobSeeking/SavedJobs.cs" />
     <EmbeddedResource Include="../../src/jobs.json" LogicalName="jobs.json" />
+    <!-- Unrelated years are deliberately absent. Opening bookmarks must not read them. -->
+    <EmbeddedResource Include="../../src/history/2016.json.gz;../../src/history/2017.json.gz" LogicalName="history.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="../../src/report.json" LogicalName="report.json" />
   </ItemGroup>
 </Project>

@@ -75,7 +75,7 @@ internal sealed partial class Catalog
     public const string Unknown = "科別未載明";
     public static readonly Catalog Shared = new();
     private readonly Posting[] jobs;
-    private readonly (string Through, Lazy<Posting[]> Rows)[] history;
+    private readonly (string Year, string Through, Lazy<Posting[]> Rows)[] history;
     public readonly string AsOf;
     public readonly Period[] Periods;
     public readonly string[] Units;
@@ -110,8 +110,8 @@ internal sealed partial class Catalog
         jobs = rows?.Select(row => new Posting(row, AsOf, referenceDay)).ToArray() ?? Load("jobs.json");
         history = report.RootElement.GetProperty("history").EnumerateArray().Select(file =>
         {
-            var year = file.GetProperty("year").GetString();
-            return (file.GetProperty("through").GetString()!,
+            var year = file.GetProperty("year").GetString()!;
+            return (year, file.GetProperty("through").GetString()!,
                 new Lazy<Posting[]>(() => Load($"history.{year}.json.gz")));
         }).ToArray();
         Units = jobs.SelectMany(j => j.Departments).Distinct().Order().ToArray();
@@ -127,8 +127,41 @@ internal sealed partial class Catalog
             string.CompareOrdinal(j.Date,p.Start) >= 0 && string.CompareOrdinal(j.Date,AsOf) <= 0);
     }
 
-    public Posting[] Bookmarks(SavedJobs saved) => InPeriod(Periods.Single(p => p.Key == "all")).Where(saved.Contains)
-        .OrderBy(j => j.Distance).ThenByDescending(j => j.Quota()).ToArray();
+    // Same partition keys as src/history.js. Official IDs use the ROC year.
+    private static string? ArchiveYear(string id)
+    {
+        if (Regex.IsMatch(id, @"^g[0-9]{10}$"))
+            return (1911 + int.Parse(id.AsSpan(1, 3), CultureInfo.InvariantCulture)).ToString(CultureInfo.InvariantCulture);
+        return Regex.IsMatch(id, @"^h[0-9]{4}-") ? id[1..5] : null;
+    }
+
+    public Posting[] Bookmarks(SavedJobs saved)
+    {
+        if (saved.Ids.Count == 0) return [];
+        var missing = saved.Ids.ToHashSet(StringComparer.Ordinal);
+        var found = new Dictionary<string, Posting>(StringComparer.Ordinal);
+        var start = Periods.Single(p => p.Key == "all").Start;
+        void Collect(Posting[] rows)
+        {
+            foreach (var job in rows)
+            {
+                if (!missing.Remove(job.Id)) continue;
+                if (string.CompareOrdinal(job.Date, start) >= 0 && string.CompareOrdinal(job.Date, AsOf) <= 0)
+                    found.Add(job.Id, job);
+                if (missing.Count == 0) break;
+            }
+        }
+
+        // Prefer the latest posting if the same ID also appears in an archive.
+        Collect(jobs);
+        if (missing.Count > 0)
+        {
+            var years = missing.Select(ArchiveYear).ToHashSet();
+            foreach (var file in history)
+                if (years.Contains(file.Year)) Collect(file.Rows.Value);
+        }
+        return saved.Ids.Reverse().Where(found.ContainsKey).Select(id => found[id]).ToArray();
+    }
 
     public Posting[] Search(Period period, string agency, string area, string department, string title, string query, bool byQuota, bool includeWork)
     {

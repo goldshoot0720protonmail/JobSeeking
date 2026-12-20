@@ -4,7 +4,9 @@ namespace JobSeeking;
 internal sealed class SavedJobs
 {
     private readonly string path;
-    private readonly HashSet<string> ids = new(StringComparer.Ordinal);
+    // Keep the existing file order (oldest first), even after removals and re-additions.
+    private readonly List<string> ids = [];
+    public IReadOnlyList<string> Ids => ids;
     public bool Temporary { get; private set; }
     public bool Contains(Posting job) => ids.Contains(job.Id);
 
@@ -14,7 +16,8 @@ internal sealed class SavedJobs
         path = Path.Combine(directory, "bookmarks.txt");
         try
         {
-            if (File.Exists(path)) ids.UnionWith(File.ReadAllLines(path));
+            if (File.Exists(path))
+                ids.AddRange(File.ReadAllLines(path).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -24,7 +27,7 @@ internal sealed class SavedJobs
 
     public void Toggle(Posting job)
     {
-        if (!ids.Add(job.Id)) ids.Remove(job.Id);
+        if (!ids.Remove(job.Id)) ids.Add(job.Id);
         if (Temporary) return;
         try
         {

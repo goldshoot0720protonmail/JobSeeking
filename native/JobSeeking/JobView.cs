@@ -33,17 +33,18 @@ internal sealed partial class JobView : UserControl
     private readonly TextBlock warning = Label("無法存取裝置儲存空間，這次的收藏只會保留到關閉 App。", 13, Text);
     private readonly Button filterToggle;
     private readonly Viewbox toggleArrow = Icon("M5 9 L12 16 L19 9", Muted, 16);
-    private Button overviewButton = null!;
+    private Button overviewButton = null!, savedButton = null!;
     private readonly Border hero = new() { Background = Brush.Parse("#E6F2FF") };
     private readonly Border filterCard;
     private readonly StackPanel listing = new() { Spacing = 13 };
     private readonly StackPanel savedTitle = new() { Spacing = 6 };
+    private readonly TextBlock savedSummary = Label("", 14, Muted);
     private readonly Grid actions;
     private readonly TextBlock footer = Label("報名時間及資格請以徵才機關簡章為準。", 13, Muted);
     private readonly TextBlock hint = Label("多個關鍵字以空格分隔，須全部符合", 13, Muted);
     private readonly Control[] inputs;
     private bool editing, compact, tablet, expanded, tiled, showingSaved;
-    private int status, page, searchPage;
+    private int status, page, searchPage, savedPage;
     private Vector listOffset, searchOffset;
     private Posting? detail;
     private Posting[] matches = [], ordered = [];
@@ -97,7 +98,7 @@ internal sealed partial class JobView : UserControl
         };
         actions = Columns("*,Auto", 6, options, reset);
         savedTitle.Children.Add(Label("我的收藏", 26, Ink, true));
-        savedTitle.Children.Add(Label("收藏的職缺僅儲存在此裝置。", 14, Muted));
+        savedTitle.Children.Add(savedSummary);
         listing.Children.Add(toolbar);
         listing.Children.Add(results);
         home.Children.Add(hero);
@@ -336,13 +337,21 @@ internal sealed partial class JobView : UserControl
             item.Height = compact ? 43 : 62;
         }
         Place(navigation, links, compact ? 0 : 1, compact ? 1 : 0, compact ? 2 : 1);
-        var savedButton = ActionButton("我的收藏", () => ShowSaved(!showingSaved));
-        savedButton.Foreground = showingSaved ? Blue : Text;
-        savedButton.Content = Row(6, Icon(BookmarkIcon, savedButton.Foreground!, 18, showingSaved),
-            Label("我的收藏", 14, savedButton.Foreground, true));
+        savedButton = ActionButton("我的收藏", () => ShowSaved(!showingSaved));
+        UpdateSavedButton();
         savedButton.Padding = new Thickness(4);
         Place(navigation, savedButton, compact ? 1 : 2);
         header.Child = Inset(navigation);
+    }
+
+    private void UpdateSavedButton()
+    {
+        var count = saved.Ids.Count;
+        var color = showingSaved ? Blue : Text;
+        var content = Row(6, Icon(BookmarkIcon, color, 18, showingSaved), Label("我的收藏", 14, color, true));
+        if (count > 0) content.Children.Add(CountBadge(count, true));
+        savedButton.Content = content;
+        AutomationProperties.SetName(savedButton, $"我的收藏，{count} 筆");
     }
 
     private void Reset()
@@ -386,9 +395,13 @@ internal sealed partial class JobView : UserControl
         {
             searchOffset = scroll.Offset;
             searchPage = page;
-            page = 0;
+            page = savedPage;
         }
-        else page = searchPage;
+        else
+        {
+            savedPage = page;
+            page = searchPage;
+        }
         savedTitle.IsVisible = value;
         hero.IsVisible = filterCard.IsVisible = !value;
         RenderHeader();

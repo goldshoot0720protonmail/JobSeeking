@@ -26,8 +26,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>JobSeeking</string>
   <key>CFBundleIdentifier</key><string>tw.jobseeking.vacancies</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.2.0</string>
-  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleShortVersionString</key><string>1.3.0</string>
+  <key>CFBundleVersion</key><string>4</string>
   <key>CFBundleIconFile</key><string>JobSeeking</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
