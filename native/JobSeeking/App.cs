@@ -9,6 +9,14 @@ namespace JobSeeking;
 
 public sealed class App : Application
 {
+    public const string DisplayName = "JobSeeking";
+
+    public App() => Name = DisplayName;
+
+    internal static event Action? NetworkRestored;
+    public static void NotifyNetworkRestored() =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => NetworkRestored?.Invoke());
+
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
@@ -26,7 +34,7 @@ public sealed class App : Application
             Children =
             {
                 new Image { Source = JobDesign.Brand, Width = 56, Height = 56 },
-                JobDesign.Label("職缺索引", 25, JobDesign.Ink, true), message, progress
+                JobDesign.Label(DisplayName, 25, JobDesign.Ink, true), message, progress
             }
         };
         foreach (var item in panel.Children) item.HorizontalAlignment = HorizontalAlignment.Center;
@@ -58,7 +66,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             using var icon = typeof(App).Assembly.GetManifestResourceStream("JobSeeking.ico")!;
-            desktop.MainWindow = new Window { Title = "職缺索引", Width = 1080, Height = 840,
+            desktop.MainWindow = new Window { Title = DisplayName, Width = 1080, Height = 840,
                 MinWidth = 350, MinHeight = 440, Icon = new WindowIcon(icon), Content = CreateView() };
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime activity)

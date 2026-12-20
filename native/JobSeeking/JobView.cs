@@ -275,16 +275,28 @@ internal sealed partial class JobView : UserControl
         title.Children.Add(Label("公部門職缺查詢", compact ? 24 : 33, Brush.Parse("#112F58"), true));
         var date = Row(7, Icon(CalendarIcon, Muted, 16), Label("資料截至  " + DateText(catalog.AsOf), 14, Text));
         title.Children.Add(date);
-        if (syncStatus != null)
+        var syncText = syncing ? "正在同步職缺…" : $"最近同步  {catalog.SyncTime}";
+        var info = Label(syncText, 14, Text);
+        ToolTip.SetTip(info, $"臺灣時間 {catalog.TaiwanTime:yyyy/MM/dd HH:mm:ss}");
+        var sync = Row(7, Icon(ResetIcon, Muted, 16), info);
+        if (compact) title.Children.Add(sync);
+        else
         {
-            var stamp = catalog.SyncedAt.ToOffset(TimeSpan.FromHours(8));
-            var info = Label($"最近同步  {stamp:HH:mm:ss}  {syncStatus}", 14, Text);
-            ToolTip.SetTip(info, $"臺灣時間 {stamp:yyyy/MM/dd HH:mm:ss}");
-            if (compact) title.Children.Add(info);
-            else date.Children.Add(info);
+            sync.Margin = new Thickness(12, 0, 0, 0);
+            date.Children.Add(sync);
         }
         art.Children.Add(Inset(title, 0, 7));
-        hero.Child = art;
+        if (syncWarning == null)
+        {
+            hero.Child = art;
+            return;
+        }
+        var retry = ActionButton("重試", retrySync);
+        AutomationProperties.SetName(retry, "重試同步職缺");
+        retry.IsEnabled = !syncing;
+        var statusLine = Columns("*,Auto", 6, Label(syncWarning, 14, Text), retry);
+        var notice = new Border { Background = Brushes.White, Child = Inset(statusLine, 2, 2) };
+        hero.Child = new StackPanel { Children = { art, notice } };
     }
 
     private void RenderHeader()
@@ -302,7 +314,7 @@ internal sealed partial class JobView : UserControl
             ColumnSpacing = compact ? 0 : 28
         };
         var logo = Row(9, new Image { Source = Brand, Width = compact ? 31 : 35, Height = compact ? 31 : 35 },
-            Label("職缺索引", compact ? 19 : 21, Ink, true));
+            Label(App.DisplayName, compact ? 19 : 21, Ink, true));
         Place(navigation, logo, 0);
         var list = ActionButton("職缺查詢", () =>
         {

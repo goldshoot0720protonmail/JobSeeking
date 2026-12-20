@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -8,7 +9,10 @@ namespace JobSeeking;
 
 internal sealed partial class JobView
 {
-    private string? syncStatus;
+    private bool syncing;
+    private string? syncWarning;
+    private Action? retrySync;
+    private bool cachePending;
 
     internal void StartSync()
     {
@@ -18,32 +22,71 @@ internal sealed partial class JobView
             : null;
         var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
+        var timer = new DispatcherTimer();
         var due = DateTimeOffset.MinValue;
-        bool busy = false;
+        var foreground = true;
+        var failures = 0;
         timer.Tick += Check;
-        if (window != null) window.Activated += Check;
+        if (window != null)
+        {
+            window.Activated += Resume;
+            NetworkChange.NetworkAddressChanged += AddressChanged;
+        }
         if (mobile != null)
         {
-            mobile.Activated += Check;
+            mobile.Activated += Resume;
             mobile.Deactivated += Pause;
         }
+        App.NetworkRestored += Reconnect;
         Unloaded += Stop;
+        retrySync = () => Check(null, EventArgs.Empty);
         Check(null, EventArgs.Empty);
+
+        void AddressChanged(object? sender, EventArgs args) => Dispatcher.UIThread.Post(Reconnect);
+
+        void Reconnect()
+        {
+            if (failures > 0) Check(null, EventArgs.Empty);
+        }
 
         void Pause(object? sender, ActivatedEventArgs args)
         {
-            if (args.Kind == ActivationKind.Background) timer.Stop();
+            if (args.Kind != ActivationKind.Background) return;
+            foreground = false;
+            timer.Stop();
+        }
+
+        void Resume(object? sender, EventArgs args)
+        {
+            foreground = true;
+            if (syncing || token.IsCancellationRequested) return;
+            var remaining = due - DateTimeOffset.UtcNow;
+            if (failures > 0 || remaining <= TimeSpan.Zero) Check(null, EventArgs.Empty);
+            else Schedule(remaining);
+        }
+
+        void Schedule(TimeSpan delay)
+        {
+            timer.Stop();
+            if (!foreground || token.IsCancellationRequested) return;
+            timer.Interval = delay;
+            timer.Start();
         }
 
         void Stop(object? sender, RoutedEventArgs args)
         {
             Unloaded -= Stop;
             timer.Stop();
-            if (window != null) window.Activated -= Check;
+            App.NetworkRestored -= Reconnect;
+            retrySync = null;
+            if (window != null)
+            {
+                window.Activated -= Resume;
+                NetworkChange.NetworkAddressChanged -= AddressChanged;
+            }
             if (mobile != null)
             {
-                mobile.Activated -= Check;
+                mobile.Activated -= Resume;
                 mobile.Deactivated -= Pause;
             }
             lifetime.Cancel();
@@ -52,49 +95,57 @@ internal sealed partial class JobView
 
         async void Check(object? sender, EventArgs args)
         {
-            if (token.IsCancellationRequested) return;
-            var remaining = due - DateTimeOffset.UtcNow;
-            if (sender != timer && remaining > TimeSpan.Zero)
-            {
-                if (!timer.IsEnabled)
-                {
-                    timer.Interval = remaining;
-                    timer.Start();
-                }
-                return;
-            }
-            if (busy) return;
-            busy = true;
-            due = DateTimeOffset.UtcNow.AddHours(1);
+            if (!foreground || syncing || token.IsCancellationRequested) return;
             timer.Stop();
-            timer.Interval = TimeSpan.FromHours(1);
-            timer.Start();
-            syncStatus = "同步中…";
+            syncing = true;
             RenderHero();
             try
             {
                 var previous = catalog;
                 var next = await Task.Run(() => previous.Refresh(token), token);
                 if (token.IsCancellationRequested) return;
-                syncStatus = "";
-                if (next == previous) return;
-                ApplyCatalog(next);
-                try { await Task.Run(() => next.Save(Catalog.CachePath)); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                failures = 0;
+                syncWarning = null;
+                if (next != previous)
                 {
-                    syncStatus = "未能儲存快取";
+                    ApplyCatalog(next);
+                    cachePending = true;
+                }
+                if (cachePending)
+                {
+                    try
+                    {
+                        await Task.Run(() => next.Save(Catalog.CachePath), token);
+                        cachePending = false;
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        syncWarning = "已更新，無法儲存離線資料";
+                    }
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (InvalidDataException)
             {
-                syncStatus = "同步未完成";
-                due = DateTimeOffset.MinValue;
+                failures++;
+                syncWarning = catalog == Catalog.Shared ? "同步未完成，顯示內建資料" : "同步未完成，保留上次資料";
             }
             finally
             {
-                busy = false;
-                if (!token.IsCancellationRequested) RenderHero();
+                if (!token.IsCancellationRequested)
+                {
+                    syncing = false;
+                    var delay = failures switch
+                    {
+                        0 => TimeSpan.FromHours(1),
+                        1 => TimeSpan.FromSeconds(30),
+                        2 => TimeSpan.FromMinutes(2),
+                        _ => TimeSpan.FromMinutes(10)
+                    };
+                    due = DateTimeOffset.UtcNow + delay;
+                    Schedule(delay);
+                    RenderHero();
+                }
             }
         }
     }

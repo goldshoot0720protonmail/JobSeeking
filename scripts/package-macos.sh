@@ -2,14 +2,14 @@
 # Build a self-contained, locally signed macOS Finder application.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-output="${1:-$PWD/native/JobSeeking.Desktop/bin/職缺索引.app}"
+output="${1:-$PWD/native/JobSeeking.Desktop/bin/JobSeeking.app}"
 if [[ -e "$output" || "$output" != *.app ]]; then
   echo "請指定尚不存在的 .app 路徑" >&2
   exit 1
 fi
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-app="$stage/職缺索引.app"
+app="$stage/JobSeeking.app"
 mkdir -p "$app/Contents/Resources" "$stage/JobSeeking.iconset"
 case "$(uname -m)" in
   arm64) runtime=osx-arm64 ;;
@@ -22,11 +22,12 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>JobSeeking.Desktop</string>
-  <key>CFBundleName</key><string>職缺索引</string>
+  <key>CFBundleName</key><string>JobSeeking</string>
+  <key>CFBundleDisplayName</key><string>JobSeeking</string>
   <key>CFBundleIdentifier</key><string>tw.jobseeking.vacancies</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>1.2.0</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>CFBundleIconFile</key><string>JobSeeking</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

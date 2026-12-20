@@ -16,6 +16,10 @@ internal partial class FeedJsonContext : JsonSerializerContext { }
 internal sealed partial class Catalog
 {
     public DateTimeOffset SyncedAt { get; }
+    public DateTimeOffset TaiwanTime => SyncedAt.ToOffset(TimeSpan.FromHours(8));
+    public string SyncTime => TaiwanTime.ToString(
+        TaiwanTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == AsOf ? "HH:mm:ss" : "yyyy/MM/dd HH:mm:ss",
+        CultureInfo.InvariantCulture);
     public Posting? Find(string id) => jobs.FirstOrDefault(j => j.Id == id);
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(45) };
     public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -37,6 +41,18 @@ internal sealed partial class Catalog
             var stamp = root.GetProperty("syncedAt").GetDateTimeOffset();
             var rows = root.GetProperty("jobs");
             if (!Newer(day, stamp) || rows.GetArrayLength() < jobs.Length) return this;
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in rows.EnumerateArray())
+            {
+                var id = row.GetProperty("id").GetString();
+                if (string.IsNullOrWhiteSpace(id) || !ids.Add(id)
+                    || string.IsNullOrWhiteSpace(row.GetProperty("org").GetString())
+                    || string.IsNullOrWhiteSpace(row.GetProperty("title").GetString())
+                    || string.IsNullOrWhiteSpace(row.GetProperty("end").GetString())
+                    || !Uri.TryCreate(row.GetProperty("url").GetString(), UriKind.Absolute, out var uri)
+                    || uri.Scheme is not ("https" or "http")) return this;
+            }
+            if (jobs.Any(job => !ids.Contains(job.Id))) return this;
             return new Catalog(DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture), stamp, rows.EnumerateArray());
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
@@ -80,16 +96,26 @@ internal sealed partial class Catalog
         bool valid = false;
         foreach (var url in urls)
         {
+            token.ThrowIfCancellationRequested();
+            string xml;
             try
             {
-                var xml = await read(url, token);
+                xml = await read(url, token);
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
+            {
+                token.ThrowIfCancellationRequested();
+                continue;
+            }
+            token.ThrowIfCancellationRequested();
+            try
+            {
                 var next = Merge(xml, out var current);
                 if (best.Newer(next.AsOf, next.SyncedAt)) best = next;
                 valid |= current;
                 if (valid && DateTimeOffset.UtcNow - best.SyncedAt < TimeSpan.FromHours(6)) break;
             }
-            catch (Exception e) when (!token.IsCancellationRequested && e is HttpRequestException
-                or TaskCanceledException or InvalidDataException or System.Xml.XmlException or FormatException)
+            catch (Exception e) when (e is InvalidDataException or System.Xml.XmlException or FormatException)
             {
                 // An invalid or unavailable primary must not prevent trying the backup.
             }

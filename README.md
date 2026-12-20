@@ -76,7 +76,9 @@ Windows 固定備援從臺灣時間 2026/12/11 13:15 開始，每六小時執行
 
 Windows 背景執行紀錄位於 `%LOCALAPPDATA%\JobSeeking\backup.log`。執行 `python scripts/backup_feed.py --dry-run` 可試跑下載、驗證及 Git 推送，正式資料及排程時間不受影響。
 
-桌面版與手機版在啟動時和使用期間每小時檢查網頁版的職缺清單。手機回到前景時，若已到檢查時間或上次同步失敗，會立即重試。主來源失效或已滿六小時時會查詢備援，依資料日及同步時間選用較新的清單。首頁顯示臺灣時間，離線時沿用上次成功儲存的清單或內建資料。可執行 `dotnet run --project native/SyncTests` 驗證同步與快取。
+桌面版與手機版的 App 名稱為 **JobSeeking**，操作介面維持繁體中文。啟動時和使用期間每小時檢查網頁版的職缺清單。主來源失效或已滿六小時時會查詢備援，依資料日及同步時間選用較新的清單。首頁顯示臺灣時間，若最近同步與資料日不同，也會顯示同步日期。
+
+同步失敗時，畫面會保留上次的清單或內建資料，可按「重試」。App 會在 30 秒後自動重試，再次失敗則等 2 分鐘，之後每 10 分鐘重試，成功後恢復每小時檢查。Android 與桌面版會在偵測到網路恢復或網路位址變更時重試失敗的同步。手機回到前景時，若已到檢查時間或上次同步失敗，也會立即重試。執行 `dotnet run --project native/SyncTests` 可驗證同步與快取。
 
 桌面與手機版使用 Avalonia 與 .NET 10，共用網頁的公告資料及統計期間。資料內建於 App，可離線查詢。首次開啟與「清除全部篩選」都會回到桃園市政府衛生局、桃園市、資訊、近一個月與第一頁。可直接輸入其他資格關鍵字，再點各科筆數查看職缺。原始公告及科別佐證連結會開啟系統瀏覽器。
 
@@ -84,7 +86,7 @@ Windows 背景執行紀錄位於 `%LOCALAPPDATA%\JobSeeking\backup.log`。執行
 
 | 平台 | 建置或啟動 |
 |---|---|
-| macOS | 在 Mac 執行 `scripts/package-macos.sh "$HOME/Desktop/職缺索引.app"`，以 Finder 雙擊自包含的 App。採用本機臨時簽章，目標路徑須尚未存在。 |
+| macOS | 在 Mac 執行 `scripts/package-macos.sh "$HOME/Desktop/JobSeeking.app"`，以 Finder 雙擊自包含的 App。採用本機臨時簽章，目標路徑須尚未存在。 |
 | Windows | `dotnet publish native/JobSeeking.Desktop -c Release -r win-x64 --self-contained`，保留整個 publish 資料夾，雙擊 JobSeeking.Desktop.exe。 |
 | Android | 安裝 .NET Android 工作負載、Android SDK 36 和 JDK 17，執行 `dotnet publish native/JobSeeking.Android -c Release`。也可手動執行 GitHub Actions 的 Android APK 工作流程，取得測試簽章 APK 和模擬器截圖。本機 APK 位於該專案的 `bin/Release/net10.0-android/publish/`。 |
 | iOS 模擬器 | 在搭配相容 Xcode 的 Apple Silicon Mac 安裝 .NET iOS 工作負載，執行 `dotnet build native/JobSeeking.iOS -r iossimulator-arm64 -t:Run`。GitHub Actions 的 iOS simulator 工作流程也可手動建置並測試啟動。 |
