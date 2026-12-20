@@ -3,10 +3,15 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace JobSeeking;
+
+// Keep the feed merge usable in trimmed Android and AOT iOS builds.
+[JsonSerializable(typeof(JsonObject))]
+internal partial class FeedJsonContext : JsonSerializerContext { }
 
 internal sealed partial class Catalog
 {
@@ -132,7 +137,7 @@ internal sealed partial class Catalog
             {
                 var past = JsonObject.Create(source)!;
                 past["current"] = false;
-                source = JsonSerializer.SerializeToElement(past);
+                source = JsonSerializer.SerializeToElement(past, FeedJsonContext.Default.JsonObject);
             }
             merged[job.Id] = source;
         }
@@ -173,7 +178,7 @@ internal sealed partial class Catalog
                 row["departments"]![old.Departments[0]] = quota;
             else if (row["departments"] == null && Field("ORG_NAME") == Bureau)
                 AddDepartments(row, Field("CONTACT_METHOD"), Field("WORK_ADDRESS"), quota);
-            merged[localId] = JsonSerializer.SerializeToElement(row);
+            merged[localId] = JsonSerializer.SerializeToElement(row, FeedJsonContext.Default.JsonObject);
         }
         return new Catalog(DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture), stamp, merged.Values);
     }

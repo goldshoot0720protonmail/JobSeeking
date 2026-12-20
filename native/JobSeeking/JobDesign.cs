@@ -57,13 +57,16 @@ internal static class JobDesign
         };
     }
 
+    // Android's regular face can render missing glyphs for Traditional Chinese.
+    public static FontWeight BodyWeight => OperatingSystem.IsAndroid() ? FontWeight.Medium : FontWeight.Normal;
+
     public static TextBlock Label(string text, double size = 15, IBrush? color = null, bool bold = false) => new()
     {
         Text = text,
         FontSize = size,
         Foreground = color ?? Ink,
         TextWrapping = TextWrapping.Wrap,
-        FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal,
+        FontWeight = bold ? FontWeight.SemiBold : BodyWeight,
         VerticalAlignment = VerticalAlignment.Center
     };
 

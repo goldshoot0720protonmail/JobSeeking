@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 namespace JobSeeking;
@@ -7,30 +10,64 @@ internal sealed partial class JobView
 {
     private string? syncStatus;
 
-    internal void StartSync(Window window)
+    internal void StartSync()
     {
+        var window = TopLevel.GetTopLevel(this) as Window;
+        var mobile = window == null
+            ? Application.Current?.TryGetFeature(typeof(IActivatableLifetime)) as IActivatableLifetime
+            : null;
         var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
         var due = DateTimeOffset.MinValue;
         bool busy = false;
         timer.Tick += Check;
-        window.Activated += Check;
-        window.Closed += (_, _) =>
+        if (window != null) window.Activated += Check;
+        if (mobile != null)
         {
+            mobile.Activated += Check;
+            mobile.Deactivated += Pause;
+        }
+        Unloaded += Stop;
+        Check(null, EventArgs.Empty);
+
+        void Pause(object? sender, ActivatedEventArgs args)
+        {
+            if (args.Kind == ActivationKind.Background) timer.Stop();
+        }
+
+        void Stop(object? sender, RoutedEventArgs args)
+        {
+            Unloaded -= Stop;
             timer.Stop();
-            window.Activated -= Check;
+            if (window != null) window.Activated -= Check;
+            if (mobile != null)
+            {
+                mobile.Activated -= Check;
+                mobile.Deactivated -= Pause;
+            }
             lifetime.Cancel();
             lifetime.Dispose();
-        };
-        Check(null, EventArgs.Empty);
+        }
 
         async void Check(object? sender, EventArgs args)
         {
-            if (busy || token.IsCancellationRequested || (sender != timer && DateTimeOffset.UtcNow < due)) return;
+            if (token.IsCancellationRequested) return;
+            var remaining = due - DateTimeOffset.UtcNow;
+            if (sender != timer && remaining > TimeSpan.Zero)
+            {
+                if (!timer.IsEnabled)
+                {
+                    timer.Interval = remaining;
+                    timer.Start();
+                }
+                return;
+            }
+            if (busy) return;
             busy = true;
             due = DateTimeOffset.UtcNow.AddHours(1);
             timer.Stop();
+            timer.Interval = TimeSpan.FromHours(1);
             timer.Start();
             syncStatus = "同步中…";
             RenderHero();
@@ -49,7 +86,11 @@ internal sealed partial class JobView
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (InvalidDataException) { syncStatus = "同步未完成"; }
+            catch (InvalidDataException)
+            {
+                syncStatus = "同步未完成";
+                due = DateTimeOffset.MinValue;
+            }
             finally
             {
                 busy = false;

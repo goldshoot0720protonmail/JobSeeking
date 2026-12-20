@@ -57,6 +57,7 @@ internal sealed partial class JobView : UserControl
     {
         catalog = data ?? Catalog.Shared;
         saved = bookmarks;
+        if (OperatingSystem.IsAndroid()) FontWeight = BodyWeight;
         Background = Paper;
         TopLevel.SetAutoSafeAreaPadding(this, true);
         var root = new Grid { RowDefinitions = new("Auto,Auto,*") };
@@ -158,6 +159,7 @@ internal sealed partial class JobView : UserControl
         input.BorderThickness = new Thickness(1);
         input.CornerRadius = new CornerRadius(8);
         input.FontSize = 15;
+        if (OperatingSystem.IsAndroid()) input.FontWeight = BodyWeight;
         if (input is TextBox box) box.VerticalContentAlignment = VerticalAlignment.Center;
     }
 
