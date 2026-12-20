@@ -14,7 +14,7 @@ public sealed class App : Application
         Styles.Add(new FluentTheme());
         RequestedThemeVariant = ThemeVariant.Light;
     }
-    private static Control CreateView()
+    private static Control CreateView(bool desktop = false)
     {
         var message = JobDesign.Label("正在載入職缺資料…", 16, JobDesign.Muted);
         var progress = new ProgressBar { IsIndeterminate = true, Width = 210 };
@@ -39,8 +39,10 @@ public sealed class App : Application
             host.Loaded -= Load;
             try
             {
-                await Task.Run(() => Catalog.Shared);
-                host.Child = new JobView();
+                var data = await Task.Run(() => desktop ? Catalog.Shared.Restore(Catalog.CachePath) : Catalog.Shared);
+                var view = new JobView(new SavedJobs(), data);
+                host.Child = view;
+                if (desktop && TopLevel.GetTopLevel(host) is Window window) view.StartSync(window);
             }
             catch (Exception error)
             {
@@ -57,7 +59,7 @@ public sealed class App : Application
         {
             using var icon = typeof(App).Assembly.GetManifestResourceStream("JobSeeking.ico")!;
             desktop.MainWindow = new Window { Title = "職缺索引", Width = 1080, Height = 840,
-                MinWidth = 350, MinHeight = 440, Icon = new WindowIcon(icon), Content = CreateView() };
+                MinWidth = 350, MinHeight = 440, Icon = new WindowIcon(icon), Content = CreateView(true) };
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime activity)
             activity.MainViewFactory = () => CreateView();

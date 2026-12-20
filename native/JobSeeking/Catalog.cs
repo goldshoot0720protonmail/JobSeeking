@@ -9,6 +9,7 @@ namespace JobSeeking;
 internal sealed class Posting
 {
     private readonly JsonElement row;
+    internal JsonElement Source => row;
     private readonly string agencyKey;
     private readonly string areaKey;
     private readonly string titleKey;
@@ -68,7 +69,7 @@ internal record Period(string Key, string Label, string Start)
     public override string ToString() => Label;
 }
 
-internal sealed class Catalog
+internal sealed partial class Catalog
 {
     public const string Bureau = "桃園市政府衛生局";
     public const string Unknown = "科別未載明";
@@ -87,19 +88,26 @@ internal sealed class Catalog
         using var gzip = new GZipStream(stream, CompressionMode.Decompress);
         return JsonDocument.Parse(gzip);
     }
-    private Catalog()
+    private Catalog(DateOnly? date = null, DateTimeOffset? synced = null, IEnumerable<JsonElement>? rows = null)
     {
         using var report = Read("report.json");
-        AsOf = report.RootElement.GetProperty("asOf").GetString()!;
+        SyncedAt = synced ?? report.RootElement.GetProperty("lastSyncedAt").GetDateTimeOffset();
+        AsOf = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? report.RootElement.GetProperty("asOf").GetString()!;
         Periods = report.RootElement.GetProperty("ranges").EnumerateArray()
             .Select(r => new Period(r[0].GetString()!,r[1].GetString()!,r[2].GetString()!)).ToArray();
+        if (date is { } day)
+            Periods = Periods.Select(p => p.Key == "all" ? p : p with
+            {
+                Start = day.AddMonths(p.Key.EndsWith('m') ? -int.Parse(p.Key[..^1]) : -12 * int.Parse(p.Key))
+                    .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            }).ToArray();
         var referenceDay = DateOnly.ParseExact(AsOf, "yyyy-MM-dd", CultureInfo.InvariantCulture).DayNumber;
         Posting[] Load(string name)
         {
             using var data = Read(name);
             return data.RootElement.EnumerateArray().Select(row => new Posting(row, AsOf, referenceDay)).ToArray();
         }
-        jobs = Load("jobs.json");
+        jobs = rows?.Select(row => new Posting(row, AsOf, referenceDay)).ToArray() ?? Load("jobs.json");
         history = report.RootElement.GetProperty("history").EnumerateArray().Select(file =>
         {
             var year = file.GetProperty("year").GetString();

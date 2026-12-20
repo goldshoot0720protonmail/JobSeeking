@@ -15,7 +15,7 @@ internal sealed partial class JobView : UserControl
 {
     private const int PageSize = 25;
     private const string Notices = "https://dph.tycg.gov.tw/News.aspx?n=4221&sms=10123&page=1&PageSize=20";
-    private readonly Catalog catalog = Catalog.Shared;
+    private Catalog catalog;
     private readonly SavedJobs saved;
     private readonly TextBox agency = new() { PlaceholderText = "輸入機關名稱" };
     private readonly TextBox area = new() { PlaceholderText = "全部地點" };
@@ -53,8 +53,9 @@ internal sealed partial class JobView : UserControl
 
     public JobView() : this(new SavedJobs()) { }
 
-    internal JobView(SavedJobs bookmarks)
+    internal JobView(SavedJobs bookmarks, Catalog? data = null)
     {
+        catalog = data ?? Catalog.Shared;
         saved = bookmarks;
         Background = Paper;
         TopLevel.SetAutoSafeAreaPadding(this, true);
@@ -270,7 +271,16 @@ internal sealed partial class JobView : UserControl
         }
         var title = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(Label("公部門職缺查詢", compact ? 24 : 33, Brush.Parse("#112F58"), true));
-        title.Children.Add(Row(7, Icon(CalendarIcon, Muted, 16), Label("資料截至  " + DateText(catalog.AsOf), 14, Text)));
+        var date = Row(7, Icon(CalendarIcon, Muted, 16), Label("資料截至  " + DateText(catalog.AsOf), 14, Text));
+        title.Children.Add(date);
+        if (syncStatus != null)
+        {
+            var stamp = catalog.SyncedAt.ToOffset(TimeSpan.FromHours(8));
+            var info = Label($"最近同步  {stamp:HH:mm:ss}  {syncStatus}", 14, Text);
+            ToolTip.SetTip(info, $"臺灣時間 {stamp:yyyy/MM/dd HH:mm:ss}");
+            if (compact) title.Children.Add(info);
+            else date.Children.Add(info);
+        }
         art.Children.Add(Inset(title, 0, 7));
         hero.Child = art;
     }
@@ -335,10 +345,10 @@ internal sealed partial class JobView : UserControl
         Change();
     }
 
-    private void Change()
+    private void Change(bool resetPage = true)
     {
         if (editing || period.SelectedItem is not Period selected) return;
-        page = 0;
+        if (resetPage) page = 0;
         department.IsEnabled = Bureau;
         if (!Bureau && department.SelectedIndex != 0)
         {
