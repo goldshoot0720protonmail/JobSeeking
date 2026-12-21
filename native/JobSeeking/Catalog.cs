@@ -49,7 +49,13 @@ internal sealed class Posting
         && (includeWork ? terms.All(t => qualifications.Contains(t) || Work.Contains(t)) : Qualifies(terms));
 
     public string Text(string key) => row.TryGetProperty(key, out var value) ? value.ToString() : "";
-    public string Selection(string key) => row.TryGetProperty("selection", out var stage) && stage.TryGetProperty(key, out var value) ? value.ToString() : "";
+    public string Selection(string key)
+    {
+        if (row.TryGetProperty("selection", out var stage) && stage.TryGetProperty(key, out var value))
+            return value.ToString();
+        return Agency == Catalog.Bureau && Catalog.BureauUpdates.TryGetProperty(Id, out var fields)
+            && fields.TryGetProperty(key, out var field) ? field.ToString() : "";
+    }
     public int? Quota(string department = "")
     {
         JsonElement value;
@@ -73,6 +79,12 @@ internal sealed partial class Catalog
 {
     public const string Bureau = "桃園市政府衛生局";
     public const string Unknown = "科別未載明";
+    internal static readonly JsonElement BureauUpdates = ReadBureauUpdates();
+    private static JsonElement ReadBureauUpdates()
+    {
+        using var updates = Read("bureau-updates.json");
+        return updates.RootElement.GetProperty("selections").Clone();
+    }
     public static readonly Catalog Shared = new();
     private readonly Posting[] jobs;
     private readonly (string Year, string Through, Lazy<Posting[]> Rows)[] history;

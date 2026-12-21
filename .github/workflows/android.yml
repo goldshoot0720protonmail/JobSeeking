@@ -8,6 +8,14 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Refresh bureau notices for offline use
+        run: |
+          npm ci
+          npm run sync:bureau -- --use-saved
+          node --test test/bureau.test.js
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x

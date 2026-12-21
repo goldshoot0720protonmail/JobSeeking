@@ -7,9 +7,11 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test"
+    "test": "node --test",
+    "sync:bureau": "node scripts/sync_bureau.js"
   },
   "dependencies": {
+    "cheerio": "1.2.0",
     "lucide-react": "1.90.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -7,6 +7,13 @@ var directory = Directory.CreateTempSubdirectory();
 try
 {
     var initial = Catalog.Shared;
+    var food = initial.Search(initial.Periods.Single(p => p.Key == "all"), Catalog.Bureau, "",
+        "食品管理暨檢驗科", "", "", false, false);
+    var assistant = food.Single(j => j.Id == "191736");
+    if (assistant.Selection("resultDate") != "2026/12/18" || assistant.Selection("resultNames") != "正取：從缺"
+        || !assistant.Selection("resultUrl").EndsWith("s=2071768", StringComparison.Ordinal)
+        || food.Single(j => j.Id == "food1013").Selection("resultUrl") == assistant.Selection("resultUrl"))
+        throw new Exception("業務助理錄取結果應只對應同梯次的正確職缺");
     Posting[] Search(Catalog data) => data.Search(data.Periods.Single(p => p.Key == "1m"),
         Catalog.Bureau, "桃園市", "", "", "資訊", false, false);
     if (args.Length > 0)

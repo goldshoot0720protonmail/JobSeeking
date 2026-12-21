@@ -7,6 +7,7 @@ import {
 import {BureauNotices, JobDetail, JobList, Modal, Overview, Select, TextFilter} from "./components.jsx";
 import {day,defaults,unknown} from "./model.js";
 import {syncTime} from "./jobSync.js";
+import {useBureau} from "./useBureau.js";
 import {useHistory} from "./useHistory.js";
 import {startJobData} from "./jobData.js";
 import brand from "./brand.svg";
@@ -213,7 +214,8 @@ function App({catalog:base,syncStatus,retry}){
     const previousJob=useRef("");
     const previousPage=useRef("list");
     const id=hash.startsWith("#job=")?hash.slice(5):"";
-    const job=byId.get(id);
+    const bulletin=useBureau(records);
+    const job=bulletin.updatedJobs.get(id) || byId.get(id);
     const showUnits=isBureau(f.org);
     const overviewUrl=showUnits?overviewHash[f.years]:filterUrl({...defaults,q:f.q,years:f.years},overviewHash[f.years]).href;
     const savedPage=hash==="#saved";
@@ -332,9 +334,9 @@ function App({catalog:base,syncStatus,retry}){
         <SiteHeader page={id?previousPage.current:section} overviewUrl={overviewUrl} onSources={()=>setSources(true)} savedCount={saved.size}/>
         <main id="content" tabIndex={-1} onClick={rememberJobLink}>
             {temporary && <p className="shell note" role="status">瀏覽器未允許儲存，收藏只會保留到本頁關閉或重新整理。</p>}
-            {section==="notices"?<BureauNotices jobs={records} filters={noticeFilters} setFilters={setNoticeFilters}/>:
+            {section==="notices"?<BureauNotices jobs={records} {...bulletin} filters={noticeFilters} setFilters={setNoticeFilters}/>:
              id && loading?<ArchiveStatus retry={retryHistory} detail/>:
-             id?<JobDetail job={job} filters={f}
+             id?<JobDetail job={job} filters={f} noticeStatus={bulletin.status}
                  saved={saved.has(id)} onSave={toggleSaved} from={previousPage.current}/>:<>
                 {!savedPage && <Intro asOf={asOf} lastSyncedAt={lastSyncedAt} syncStatus={syncStatus} retry={retry}/>}
                 <div className="shell">
@@ -383,7 +385,7 @@ function App({catalog:base,syncStatus,retry}){
         </main>
         <footer className="shell footer"><strong>職缺索引</strong><p>報名時間及資格請以徵才機關簡章為準。</p><button type="button" onClick={()=>{window.scrollTo(0,0);document.querySelector(".brand").focus({preventScroll:true});}}><ArrowUp size={16}/>回到頂端</button></footer>
         {sources && <Modal title="資料來源與範圍" close={()=>setSources(false)}>
-            <p>資料截至 {day(asOf)}。線上版開啟時同步事求人當期職缺，頁面持續開啟時每小時檢查。衛生局的歷史公告、面試與錄取名單另外核對。</p>
+            <p>資料截至 {day(asOf)}。線上版開啟時同步事求人當期職缺，頁面持續開啟時每小時檢查。衛生局徵才、面試與錄取公告另行同步，僅將能辨識職缺與梯次的公告連到詳情。</p>
             <p>查詢期間依公告起日計算，未載起日時採截止日。歷史職缺依公開來源收錄，可能有缺漏。事求人統計在 2023 年 8 月至 2025 年 1 月僅收錄有職系的正式職缺。</p>
             <p>職缺最近同步成功（臺灣時間） {lastSyncedAt?syncTime(lastSyncedAt):"尚無同步紀錄"}</p>
             <p>收件截止依距資料日的天數排序。同日截止時，優先顯示正取名額較多的職缺。選定科別後，跨科聯招顯示該科正取數。</p>
